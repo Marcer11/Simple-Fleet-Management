@@ -125,9 +125,24 @@
     const vehicleSelect = document.getElementById("f-vehicle_id");
     const odoHint = document.getElementById("odometer-hint");
     const fuelType = document.getElementById("f-fuel_type");
-    if (vehicleSelect) {
+    // pole s km (přívěs nemá tachometr - u něj se skryjí a neodesílají)
+    const KM_FIELDS = ["odometer", "odometer_from", "odometer_to", "due_odometer", "repeat_km", "interval_km",
+                       "start_odometer"];
+    if (vehicleSelect && vehicleSelect.tagName === "SELECT") {
+        const vehicleForm = vehicleSelect.form;
+        function syncKmFields(option) {
+            const noKm = !!(option && option.hasAttribute("data-no-km"));
+            KM_FIELDS.forEach(function (name) {
+                const input = vehicleForm && vehicleForm.elements[name];
+                if (!input || !input.closest) return;
+                const box = input.closest(".field");
+                if (box) box.hidden = noKm;
+                input.disabled = noKm;
+            });
+        }
         function updateVehicleHints(initial) {
             const option = vehicleSelect.selectedOptions[0];
+            syncKmFields(option);
             if (!option) return;
             if (odoHint) {
                 const odo = option.getAttribute("data-odometer");
@@ -140,6 +155,23 @@
         }
         vehicleSelect.addEventListener("change", function () { updateVehicleHints(false); });
         updateVehicleHints(true);
+    }
+
+    // Druh vozidla: <div data-kind-show="trailer"> jen u přívěsu, data-kind-hide="trailer" u ostatních
+    const kindSelect = document.querySelector("select#f-kind[name=kind]");
+    const kindBlocks = document.querySelectorAll("[data-kind-show], [data-kind-hide]");
+    if (kindSelect && kindBlocks.length) {
+        const syncKind = function () {
+            kindBlocks.forEach(function (block) {
+                const show = block.hasAttribute("data-kind-show")
+                    ? block.getAttribute("data-kind-show") === kindSelect.value
+                    : block.getAttribute("data-kind-hide") !== kindSelect.value;
+                block.hidden = !show;
+                block.querySelectorAll("input, select, textarea").forEach(function (el) { el.disabled = !show; });
+            });
+        };
+        kindSelect.addEventListener("change", syncKind);
+        syncKind();
     }
 
     // Barva vozidla: synchronizace výběru barvy a textového pole
@@ -351,12 +383,24 @@
         const summary = board.querySelector("[data-swap-summary]");
         const fallback = form.querySelector("[data-swap-fallback]");
         const moto = data.kind === "moto";
+        const axle = data.kind === "axle";  // přívěs s jednou nápravou
+        const trailer = !!data.trailer;
         const SVG = "http://www.w3.org/2000/svg";
         const SEASON = { "Letní": "summer", "Zimní": "winter", "Univerzální": "allseason" };
         // kolo nákresu -> místo (slot) v datech; u motorky kolo = celá náprava
         const WHEELS = moto
             ? [{ key: "f", slot: "fl", label: "Přední kolo", x: 112, y: 32, w: 36, h: 80 },
                { key: "r", slot: "rl", label: "Zadní kolo", x: 110, y: 246, w: 40, h: 88 }]
+            : axle
+            ? [{ key: "fl", slot: "fl", label: "Levé kolo", x: 52, y: 160, w: 28, h: 62 },
+               { key: "fr", slot: "fr", label: "Pravé kolo", x: 180, y: 160, w: 28, h: 62 },
+               { key: "spare", slot: "spare", label: "Rezerva", cx: 130, cy: 290, r: 19 }]
+            : trailer
+            ? [{ key: "fl", slot: "fl", label: "Levé přední kolo", x: 52, y: 124, w: 28, h: 62 },
+               { key: "fr", slot: "fr", label: "Pravé přední kolo", x: 180, y: 124, w: 28, h: 62 },
+               { key: "rl", slot: "rl", label: "Levé zadní kolo", x: 52, y: 200, w: 28, h: 62 },
+               { key: "rr", slot: "rr", label: "Pravé zadní kolo", x: 180, y: 200, w: 28, h: 62 },
+               { key: "spare", slot: "spare", label: "Rezerva", cx: 130, cy: 296, r: 19 }]
             : [{ key: "fl", slot: "fl", label: "Levé přední kolo", x: 52, y: 62, w: 28, h: 62 },
                { key: "fr", slot: "fr", label: "Pravé přední kolo", x: 180, y: 62, w: 28, h: 62 },
                { key: "rl", slot: "rl", label: "Levé zadní kolo", x: 52, y: 222, w: 28, h: 62 },
@@ -439,6 +483,13 @@
             return node;
         }
         function drawBody(svg) {
+            if (trailer) {
+                el("path", { d: "M130 24 V46 M104 72 L130 40 L156 72", class: "veh-bar" }, svg);
+                el("rect", { x: 72, y: 72, width: 116, height: 252, rx: 10, class: "veh-body" }, svg);
+                const front = el("text", { x: 130, y: 16, class: "veh-front", "text-anchor": "middle" }, svg);
+                front.textContent = "▲ oj";
+                return;
+            }
             if (moto) {
                 el("rect", { x: 118, y: 104, width: 24, height: 150, rx: 12, class: "veh-body" }, svg);
                 el("rect", { x: 112, y: 158, width: 36, height: 80, rx: 16, class: "veh-seat" }, svg);
@@ -518,8 +569,9 @@
         function scopesFor(wheel) {
             if (moto) return [[wheel.key === "f" ? "front" : "rear", "Jen toto kolo"], ["all", "Obě kola"]];
             if (wheel.key === "spare") return [["spare", "Rezerva"]];
-            const axle = wheel.key[0] === "f" ? "front" : "rear";
-            return [[wheel.key, "Jen toto kolo"], [axle, axle === "front" ? "Přední náprava" : "Zadní náprava"], ["all", "Všechna kola"]];
+            if (axle) return [[wheel.key, "Jen toto kolo"], ["front", "Obě kola"]];
+            const half = wheel.key[0] === "f" ? "front" : "rear";
+            return [[wheel.key, "Jen toto kolo"], [half, half === "front" ? "Přední náprava" : "Zadní náprava"], ["all", "Všechna kola"]];
         }
         function renderPanel(plan) {
             const wheel = WHEELS.find(function (w) { return w.key === selected; });

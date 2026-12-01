@@ -8,10 +8,11 @@
 
 <div class="kpis">
     <div class="kpi"><div class="label">Náklady celkem</div><div class="value">{{ summary.total_cost|czk(0) }}</div></div>
-    <div class="kpi"><div class="label">Palivo</div><div class="value">{{ summary.fuel_cost|czk(0) }}</div><div class="hint">{{ summary.fuel_count }} tankování</div></div>
+    {% if vehicle.uses_fuel %}<div class="kpi"><div class="label">Palivo</div><div class="value">{{ summary.fuel_cost|czk(0) }}</div><div class="hint">{{ summary.fuel_count }} tankování</div></div>{% endif %}
     <div class="kpi"><div class="label">Servis</div><div class="value">{{ summary.service_cost|czk(0) }}</div></div>
     <div class="kpi"><div class="label">Ostatní výdaje</div><div class="value">{{ summary.expense_cost|czk(0) }}</div></div>
     {% if summary.rental_cost %}<div class="kpi"><div class="label">Půjčovné</div><div class="value">{{ summary.rental_cost|czk(0) }}</div><div class="hint">{{ summary.rental_count }}× půjčeno</div></div>{% endif %}
+    {% if vehicle.has_odometer %}{# přívěs: bez km a paliva #}
     <div class="kpi"><div class="label">Ujeto</div><div class="value">{{ summary.distance|km }}</div></div>
     <div class="kpi">
         <div class="label">Náklady na km</div>
@@ -21,9 +22,10 @@
     {% for ft, info in summary.avg_consumption.items() %}
     <div class="kpi"><div class="label">Spotřeba – {{ ft }}</div><div class="value">{{ info.value|num(2) if info.value else "–" }}</div><div class="hint">{{ info.unit }}/100 km</div></div>
     {% endfor %}
+    {% endif %}
 </div>
 
-{% with title="Spotřeba a palivo" %}{% include "vehicles/_fuel_breakdown.html" %}{% endwith %}
+{% if vehicle.uses_fuel %}{% with title="Spotřeba a palivo" %}{% include "vehicles/_fuel_breakdown.html" %}{% endwith %}{% endif %}
 
 <div class="viz-root">
 {% if summary.charts.monthly_labels %}
@@ -32,7 +34,7 @@
 </div>
 {% endif %}
 
-{% if summary.charts.odometer|length > 1 %}
+{% if vehicle.has_odometer and summary.charts.odometer|length > 1 %}
 <div class="grid grid-2">
     <div class="card">
         <div class="card-head">
@@ -73,6 +75,7 @@
 </div>
 {% endif %}
 
+{% if vehicle.uses_fuel %}
 <div class="grid grid-2">
     <div class="card">
         <h2>Spotřeba</h2>
@@ -87,6 +90,7 @@
         {% else %}<div class="empty small">Žádná data.</div>{% endif %}
     </div>
 </div>
+{% endif %}
 </div>
 
 {% with show_vehicle=false %}{% include "stats/_insights.html" %}{% endwith %}

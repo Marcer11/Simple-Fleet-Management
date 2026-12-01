@@ -122,6 +122,11 @@ class FuelRecordService:
     # Zápis
     # ------------------------------------------------------------------
 
+    def _check_uses_fuel(self, vehicle_id):
+        vehicle = self.session.get(Vehicle, vehicle_id)
+        if vehicle is not None and not vehicle.uses_fuel:
+            raise ValidationError("Přívěs se netankuje – tankování k němu nejde zapsat.")
+
     def create_fuel_record(self, vehicle_id, refuel_datetime, odometer, fuel_type, volume_liters, unit_price,
                            price_paid, currency_code, unit_price_local, price_local, payment_method=None,
                            station_name=None, full_tank=False, skipped_refuel=False, consumption=None, note=None,
@@ -138,6 +143,7 @@ class FuelRecordService:
             "fuel_category": fuel_category,
         })
         self._check_odometer(data["vehicle_id"], data["refuel_datetime"], data["odometer"])
+        self._check_uses_fuel(data["vehicle_id"])
 
         fuel_record = FuelRecord(**data, created_by_id=created_by_id)
         self.session.add(fuel_record)
@@ -152,6 +158,7 @@ class FuelRecordService:
             current["fuel_category"] = None  # jiné palivo -> druh se odhadne znovu
         current.update(data)
         validated = self._validate(current)
+        self._check_uses_fuel(validated["vehicle_id"])
         self._check_odometer(validated["vehicle_id"], validated["refuel_datetime"], validated["odometer"],
                              exclude_id=record.id)
         old_vehicle_id = record.vehicle_id

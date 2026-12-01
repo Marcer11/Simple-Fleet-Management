@@ -505,7 +505,7 @@ class DefaultIntervalService:
         if not months and not km:
             raise ValidationError("Zadejte časový nebo kilometrový interval (nebo oba).")
         kind = data.get("vehicle_kind") or None
-        if kind not in (None, "car", "moto"):
+        if kind not in (None, "car", "moto", "trailer"):
             raise ValidationError("Neplatný druh vozidla.")
         for other in self.list_for_user(user_id):
             overlap = kind is None or other.vehicle_kind is None or other.vehicle_kind == kind

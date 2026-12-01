@@ -43,7 +43,7 @@
 <div class="card">
     <h2>Údaje</h2>
     <div class="details">
-        <div><div class="label">Typ</div><div class="value">{{ tire.season }} <span class="small muted">· pro {{ "motorku" if tire.is_moto else "auto" }}</span></div></div>
+        <div><div class="label">Typ</div><div class="value">{{ tire.season }} <span class="small muted">· pro {{ {"moto": "motorku", "trailer": "přívěs"}.get(tire.kind, "auto") }}</span></div></div>
         <div><div class="label">Výrobce a model</div><div class="value">{{ [tire.manufacturer, tire.model]|select|join(" ") }}</div></div>
         <div><div class="label">Rozměr</div><div class="value">{{ tire.size or "–" }}</div></div>
         <div><div class="label">Počet kusů</div><div class="value">{{ tire.quantity }}{% if tire.retired_quantity and not tire.retired_date %} <span class="small muted">· {{ tire.retired_quantity }} vyřazeno, zbývá {{ tire.active_quantity }}</span>{% endif %}</div></div>
@@ -71,7 +71,7 @@
             <td>{{ mnt.position_label }}</td>
             <td class="nowrap">{{ mnt.mounted_date|date }}<div class="small muted">{{ mnt.mounted_km|km }}</div></td>
             <td class="nowrap">{% if mnt.removed_date %}{{ mnt.removed_date|date }}<div class="small muted">{{ mnt.removed_km|km }}</div>{% else %}<span class="badge badge-ok">na voze</span>{% endif %}</td>
-            <td class="num">{{ ((mnt.removed_km - mnt.mounted_km)|km) if mnt.removed_km is not none else "–" }}</td>
+            <td class="num">{{ ((mnt.removed_km - mnt.mounted_km)|km) if mnt.removed_km is not none and mnt.mounted_km is not none else "–" }}</td>
             <td class="num">{{ (mnt.treads_label ~ " mm") if mnt.treads_label else "–" }}</td>
         </tr>
         {% endfor %}
@@ -147,8 +147,10 @@
                 </div>
                 {% if retire.wheels %}
                 <div class="field">
+                    {% if retire.vehicle.has_odometer %}
                     <label for="f-retire_odometer">Tachometr (km)</label>
                     <input id="f-retire_odometer" name="odometer" type="number" min="0" value="{{ retire.odometer if retire.odometer is not none else '' }}">
+                    {% endif %}
                     <div class="small muted">vyřazená kola se sundají z vozidla</div>
                 </div>
                 {% endif %}

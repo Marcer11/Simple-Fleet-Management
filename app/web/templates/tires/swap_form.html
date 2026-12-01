@@ -29,7 +29,7 @@
         </div>
         {% if vehicle %}
         {{ m.field("swap_date", "Datum", "date", required=true, max=today.isoformat()) }}
-        {{ m.field("odometer", "Stav tachometru (km)", "number", required=true, min=0, step=1, inputmode="numeric", placeholder=(odometer if odometer is not none else "")) }}
+        {% if vehicle.has_odometer %}{{ m.field("odometer", "Stav tachometru (km)", "number", required=true, min=0, step=1, inputmode="numeric", placeholder=(odometer if odometer is not none else "")) }}{% endif %}
         <div class="field">
             <label for="f-place">Kde</label>
             <select id="f-place" name="place" data-toggle-service>

@@ -17,7 +17,10 @@ SHARE_ROLES = {ROLE_VIEWER: "Jen náhled", ROLE_EDITOR: "Úpravy"}
 # Druh vozidla - podle něj nákres a pozice pneumatik (motorka má jen přední a zadní kolo)
 KIND_CAR = "car"
 KIND_MOTO = "moto"
-VEHICLE_KINDS = {KIND_CAR: "Auto", KIND_MOTO: "Motorka"}
+KIND_TRAILER = "trailer"  # přívěs: bez motoru, paliva a tachometru
+VEHICLE_KINDS = {KIND_CAR: "Auto", KIND_MOTO: "Motorka", KIND_TRAILER: "Přívěs"}
+TRAILER_TYPES = ["Nákladní", "Skříňový", "Karavan", "Na motorku", "Na auto", "Na loď", "Jiný"]
+TRAILER_AXLES = {1: "Jedna náprava", 2: "Dvě nápravy (tandem)"}
 
 
 class Vehicle(Base):
@@ -50,6 +53,9 @@ class Vehicle(Base):
     lender = Column(String(100), nullable=True)             # koho je půjčené auto (půjčovna / od koho)
     # Povolené rozměry pneumatik dle technického průkazu - jeden na řádek ("205/55 R16 91V")
     tire_sizes = Column(String(500), nullable=True)
+    # Jen přívěs: typ (nákladní, karavan…) a počet náprav (nákres a pozice pneumatik)
+    trailer_type = Column(String(20), nullable=True)
+    axles = Column(Integer, nullable=True)
 
     owner = relationship("User", back_populates="vehicles")
     shares = relationship("VehicleShare", back_populates="vehicle", cascade="all, delete-orphan")
@@ -111,8 +117,39 @@ class Vehicle(Base):
         return self.kind == KIND_MOTO
 
     @property
+    def is_trailer(self):
+        return self.kind == KIND_TRAILER
+
+    @property
+    def has_odometer(self):
+        """Přívěs nemá tachometr - u jeho záznamů se km nezadávají."""
+        return not self.is_trailer
+
+    @property
+    def uses_fuel(self):
+        return not self.is_trailer
+
+    @property
+    def tire_layout(self):
+        """Rozložení kol pro pneumatiky: "moto" (přední / zadní kolo), "axle" (přívěs s jednou nápravou),
+        jinak "car" (dvě nápravy - auto i tandemový přívěs)."""
+        if self.kind == KIND_MOTO:
+            return "moto"
+        if self.is_trailer and (self.axles or 1) == 1:
+            return "axle"
+        return "car"
+
+    @property
     def kind_label(self):
         return VEHICLE_KINDS.get(self.kind or KIND_CAR, "")
+
+    @property
+    def kind_text(self):
+        """Druh pro údaje o vozidle: „Přívěs · nákladní, jedna náprava“."""
+        if not self.is_trailer:
+            return self.kind_label
+        extra = [x for x in ((self.trailer_type or "").lower(), TRAILER_AXLES.get(self.axles or 1, "").lower()) if x]
+        return self.kind_label + (" · " + ", ".join(extra) if extra else "")
 
     @property
     def tire_size_list(self):

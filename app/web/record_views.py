@@ -172,7 +172,7 @@ def tire_swap(s, can_delete=True):
     view["can_delete"] = can_delete
     if s.is_retirement:
         view["edit_url"] = None
-        view["rows"] = [("Datum", fmt_date(s.swap_date)), ("Tachometr", fmt_km(s.odometer))]
+        view["rows"] = [("Datum", fmt_date(s.swap_date)), ("Tachometr", fmt_km(s.odometer) if s.odometer is not None else None)]
         view["sections"] = [("Vyřazeno", [
             Markup("{} <span class=\"small muted\">{}{}</span>").format(
                 _tire(r.tire), r.wheels_label or r.quantity_label, f" – {r.reason}" if r.reason else "")
@@ -186,7 +186,7 @@ def tire_swap(s, can_delete=True):
         where = Markup("{} · {}").format(where, _place("service", service_record.place))
     view["rows"] = [
         ("Datum", fmt_date(s.swap_date)),
-        ("Tachometr", fmt_km(s.odometer)),
+        ("Tachometr", fmt_km(s.odometer) if s.odometer is not None else None),
         ("Kde", where),
         ("Cena", _price(service_record.price_local, service_record.price_paid, service_record.currency_code)
          if service_record else None),
@@ -203,7 +203,7 @@ def tire_swap(s, can_delete=True):
 def tire_check(c):
     view = _base(c, "Kontrola dezénu", "gauge", "Kontrola dezénu", fmt_date(c.check_date),
                  f"/tire-checks/{c.id}/edit", f"/tire-checks/{c.id}/delete", "tires", "Smazat kontrolu dezénu?")
-    view["rows"] = [("Datum", fmt_date(c.check_date)), ("Tachometr", fmt_km(c.odometer)),
+    view["rows"] = [("Datum", fmt_date(c.check_date)), ("Tachometr", fmt_km(c.odometer) if c.odometer is not None else None),
                     ("Zapsal", c.created_by.name if c.created_by else None)]
     view["sections"] = [("Naměřeno (mm)", [
         Markup('{}: {}').format(_tire(tire), " · ".join(r.text for r in readings))

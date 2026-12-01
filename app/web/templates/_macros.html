@@ -54,7 +54,8 @@
         <option value="{{ v.id }}"{% if val('vehicle_id') == v.id|string %} selected{% endif %}
             {%- if odometers and odometers.get(v.id) %} data-odometer="{{ odometers.get(v.id) }}"{% endif %}
             {%- if fuels and fuels.get(v.id) %} data-fuel="{{ fuels.get(v.id) }}"{% endif %}
-            {%- if fuels is not none and v.fuels %} data-fuels="{{ v.fuels|join('|') }}"{% endif %}>{{ v.short_name }}{% if not v.is_active %} (neaktivní){% endif %}</option>
+            {%- if fuels is not none and v.fuels %} data-fuels="{{ v.fuels|join('|') }}"{% endif %}
+            {%- if not v.has_odometer %} data-no-km{% endif %}>{{ v.short_name }}{% if not v.is_active %} (neaktivní){% endif %}</option>
         {% endfor %}
     </select>
 </div>
@@ -106,7 +107,9 @@
 {%- endmacro %}
 
 {% macro vehicle_icon(vehicle, label=none) -%}
-{% if vehicle.kind == "moto" -%}
+{% if vehicle.kind == "trailer" -%}
+<svg class="icon icon-vehicle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{ label or 'Přívěs' }}"><title>{{ label or "Přívěs" }}</title><path d="M2.5 15.5V7.5h14v8h-3.6M6.4 15.5H2.5M16.5 13.5h5"/><circle cx="9.5" cy="16.2" r="2.3"/></svg>
+{%- elif vehicle.kind == "moto" -%}
 <svg class="icon icon-vehicle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{ label or 'Motorka' }}"><title>{{ label or "Motorka" }}</title><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16 9 10h5.5l4 6M9 10 8 7H5.5M14.5 10 16 7h2.5"/></svg>
 {%- else -%}
 <svg class="icon icon-vehicle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{ label or 'Auto' }}"><title>{{ label or "Auto" }}</title><path d="M5 16H3v-3.5L5 8a2 2 0 0 1 1.8-1.2h10.4A2 2 0 0 1 19 8l2 4.5V16h-2M9 16h6M4 12h16"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/></svg>
@@ -148,7 +151,7 @@
 
 {# Ikona druhu pneumatiky (pro auto / motorku) #}
 {% macro tire_kind_icon(tire) -%}
-{{ vehicle_icon(tire, "Pneumatiky pro motorku" if tire.kind == "moto" else "Pneumatiky pro auto") }}
+{{ vehicle_icon(tire, {"moto": "Pneumatiky pro motorku", "trailer": "Pneumatiky pro přívěs"}.get(tire.kind, "Pneumatiky pro auto")) }}
 {%- endmacro %}
 
 {% macro tire_icons(entries) -%}
@@ -302,7 +305,7 @@
 <details class="menu" data-menu>
     <summary class="btn btn-primary">{{ icon("plus") }} {{ label }}</summary>
     <div class="menu-panel">
-        <a href="/fuel-records/add{{ q }}">{{ icon("fuel") }} Tankování</a>
+        {% if not vehicle or vehicle.uses_fuel %}<a href="/fuel-records/add{{ q }}">{{ icon("fuel") }} Tankování</a>{% endif %}
         <a href="/services/add{{ q }}">{{ icon("service") }} Servis</a>
         <a href="/expenses/add{{ q }}">{{ icon("expense") }} Výdaj</a>
         <a href="/notes/add{{ q }}">{{ icon("note") }} Poznámka</a>

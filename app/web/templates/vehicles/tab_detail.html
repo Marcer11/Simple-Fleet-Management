@@ -4,17 +4,19 @@
 <div class="card">
     <h2>Údaje o vozidle</h2>
     <div class="details">
-        <div><div class="label">Druh</div><div class="value">{{ vehicle.kind_label }}</div></div>
+        <div><div class="label">Druh</div><div class="value">{{ vehicle.kind_text }}</div></div>
         <div><div class="label">SPZ</div><div class="value">{{ vehicle.license_plate or "–" }}</div></div>
-        {% if vehicle.is_rental %}<div><div class="label">Koho auto je</div><div class="value">{{ vehicle.lender or "–" }}</div></div>{% endif %}
+        {% if vehicle.is_rental %}<div><div class="label">Čí vozidlo je</div><div class="value">{{ vehicle.lender or "–" }}</div></div>{% endif %}
         <div><div class="label">Rok výroby</div><div class="value">{{ vehicle.production_year or "–" }}</div></div>
+        {% if not vehicle.is_trailer %}
         <div><div class="label">Palivo</div><div class="value">{{ vehicle.fuel or "–" }}{% if vehicle.alt_fuel %} + {{ vehicle.alt_fuel }}{% endif %}</div></div>
         <div><div class="label">Objem motoru</div><div class="value">{% if vehicle.engine_volume is not none %}{{ vehicle.engine_volume|num(0) }} cm³{% else %}–{% endif %}</div></div>
         <div><div class="label">Výkon</div><div class="value">{% if vehicle.engine_power is not none %}{{ vehicle.engine_power }} kW <span class="small muted">· {{ vehicle.engine_power_hp }} k</span>{% else %}–{% endif %}</div></div>
+        {% endif %}
         <div><div class="label">VIN</div><div class="value">{{ vehicle.vin or "–" }}</div></div>
         <div><div class="label">Barva</div><div class="value">{{ vehicle.color or "–" }}</div></div>
         {% if owner %}<div><div class="label">Vlastník</div><div class="value">{{ owner.name }}</div></div>{% endif %}
-        <div><div class="label">Tachometr</div><div class="value">{{ odometer|km }}</div></div>
+        {% if vehicle.has_odometer %}<div><div class="label">Tachometr</div><div class="value">{{ odometer|km }}</div></div>{% endif %}
         <div><div class="label">Zakoupeno</div><div class="value">{{ vehicle.purchase_date|date or "–" }}{% if vehicle.purchase_odometer is not none %} <span class="small muted">· {{ vehicle.purchase_odometer|km }}</span>{% endif %}</div></div>
         <div><div class="label">Pořizovací cena</div><div class="value">{{ vehicle.purchase_price|czk(0) }}</div></div>
         <div><div class="label">Prodáno</div><div class="value">{{ vehicle.sale_date|date or "–" }}{% if vehicle.sale_odometer is not none %} <span class="small muted">· {{ vehicle.sale_odometer|km }}</span>{% endif %}</div></div>

@@ -12,10 +12,14 @@
 <form method="post" class="card">
     {{ m.csrf() }}
     <div class="form-grid">
-        {{ m.select("kind", "Druh vozidla", [("car", "Auto"), ("moto", "Motorka")]) }}
+        {{ m.select("kind", "Druh vozidla", [("car", "Auto"), ("moto", "Motorka"), ("trailer", "Přívěs")]) }}
+        <div class="contents" data-kind-show="trailer">
+        {{ m.select("trailer_type", "Typ přívěsu", trailer_types, empty="– neuvedeno –") }}
+        {{ m.select("axles", "Nápravy", trailer_axles) }}
+        </div>
         {{ m.checkbox("is_rental", "Půjčené vozidlo") }}
         <div class="field" data-show-when="f-is_rental">
-            <label for="f-lender">Koho auto je (půjčovna / od koho)</label>
+            <label for="f-lender">Čí vozidlo je (půjčovna / od koho)</label>
             <input id="f-lender" name="lender" type="text" maxlength="100" list="lenders" value="{{ m.val('lender') }}" autocomplete="off">
             {{ m.datalist("lenders", lenders or []) }}
         </div>
@@ -23,10 +27,12 @@
         {{ m.field("model", "Model", required=true, maxlength=50) }}
         {{ m.field("license_plate", "SPZ", maxlength=12, style="text-transform: uppercase") }}
         {{ m.field("production_year", "Rok výroby", "number", min=1901, max=today.year + 1) }}
+        <div class="contents" data-kind-hide="trailer">
         {{ m.select("fuel", "Palivo", fuel_choices, empty="– neuvedeno –") }}
         {{ m.select("alt_fuel", "Alternativní palivo", fuel_choices, empty="žádné") }}
         {{ m.field("engine_volume", "Objem motoru (cm³)", "number", min=0, max=20000, step=1, inputmode="numeric") }}
         {{ m.field("engine_power", "Výkon (kW)", "number", min=0, max=2000, step=1, inputmode="numeric") }}
+        </div>
         {{ m.field("vin", "VIN", maxlength=20, style="text-transform: uppercase") }}
         {{ m.field("color", "Barva", maxlength=30) }}
         <div class="field">
@@ -39,10 +45,10 @@
         <div class="contents" id="ownership-fields" data-hide-when="f-is_rental">
         {{ m.field("purchase_date", "Datum nákupu", "date") }}
         {{ m.field("purchase_price", "Pořizovací cena (Kč)", inputmode="decimal", autocomplete="off") }}
-        {{ m.field("purchase_odometer", "Stav tachometru při nákupu (km)", "number", min=0, step=1, inputmode="numeric") }}
+        <div class="contents" data-kind-hide="trailer">{{ m.field("purchase_odometer", "Stav tachometru při nákupu (km)", "number", min=0, step=1, inputmode="numeric") }}</div>
         {{ m.field("sale_date", "Datum prodeje", "date") }}
         {{ m.field("sale_price", "Prodejní cena (Kč)", inputmode="decimal", autocomplete="off") }}
-        {{ m.field("sale_odometer", "Stav tachometru při prodeji (km)", "number", min=0, step=1, inputmode="numeric") }}
+        <div class="contents" data-kind-hide="trailer">{{ m.field("sale_odometer", "Stav tachometru při prodeji (km)", "number", min=0, step=1, inputmode="numeric") }}</div>
         </div>
         <div class="field field-wide">
             <label for="f-tire_sizes">Rozměry pneumatik dle technického průkazu</label>

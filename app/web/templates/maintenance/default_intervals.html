@@ -14,7 +14,7 @@
         {% for i in intervals %}
         <tr{% if interval and interval.id == i.id %} class="row-active"{% endif %}>
             <td><strong>{{ i.service_type }}</strong></td>
-            <td>{{ {"car": "Auta", "moto": "Motorky"}.get(i.vehicle_kind, "Všechna") }}</td>
+            <td>{{ {"car": "Auta", "moto": "Motorky", "trailer": "Přívěsy"}.get(i.vehicle_kind, "Všechna") }}</td>
             <td class="num">{{ i.interval_months or "–" }}</td>
             <td class="num">{{ i.interval_km|km if i.interval_km else "–" }}</td>
             <td class="actions-cell">

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
 from models.tire import (
-    CAR_WHEELS, DAMAGE_POSITIONS, LEGAL_MIN_TREAD, LEGAL_MIN_TREAD_MOTO, TIRE_RETIRED_REASONS, TIRE_MAX_AGE_YEARS, TIRE_PLACES, TIRE_POSITIONS, TIRE_RIMS, TIRE_SEASONS, TIRE_KINDS,
+    AXLE_WHEELS, CAR_WHEELS, DAMAGE_POSITIONS, LEGAL_MIN_TREAD, LEGAL_MIN_TREAD_MOTO, TIRE_RETIRED_REASONS, TIRE_MAX_AGE_YEARS, TIRE_PLACES, TIRE_POSITIONS, TIRE_RIMS, TIRE_SEASONS, TIRE_KINDS,
     positions_for,
 )
 from models import TireRetirement
@@ -189,12 +189,13 @@ def _retire_context(db, tire):
                        (("fl", "P", "přední kolo", {"fl", "fr"}), ("rl", "Z", "zadní kolo", {"rl", "rr"}))
                        if m.slots & keys]
         else:
-            wheels += [(key, short, label) for key, short, label in CAR_WHEELS if key in m.slots]
+            wheels += [(key, short, label) for key, short, label in (AXLE_WHEELS if m.kind == "axle" else CAR_WHEELS)
+                       if key in m.slots]
     order = [w[0] for w in CAR_WHEELS]
     wheels.sort(key=lambda w: order.index(w[0]))
     return {"wheels": wheels, "vehicle": vehicle,
             "in_stock": max(tire.active_quantity - mounted_pieces(tire), 0),
-            "odometer": VehicleService(db).get_current_odometer(vehicle.id) if vehicle else None}  # noqa: E501
+            "odometer": VehicleService(db).get_current_odometer(vehicle.id) if vehicle and vehicle.has_odometer else None}  # noqa: E501
 
 
 @router.get("/tires/{tire_id}")
@@ -286,9 +287,9 @@ def _tire_location(tire):
 def _diagram(vehicle, current, tires):
     """Data pro nákres vozidla při přezutí (JSON pro app.js)."""
     return {
-        "kind": vehicle.kind or "car",
+        "kind": vehicle.tire_layout, "trailer": vehicle.is_trailer,
         "slots": {k: sorted(v[1]) for k, v in TIRE_POSITIONS.items()},
-        "positions": positions_for(vehicle.kind),
+        "positions": positions_for(vehicle.tire_layout),
         "current": [{"id": m.id, "tire": m.tire_id, "label": m.tire.text_label, "season": m.tire.season,
                      "position": m.position, "position_label": m.position_label,
                      "wheels": [list(w) for w in m.wheels]} for m in current],
@@ -306,9 +307,9 @@ def _swap_context(db, user, vehicle, swap=None):
         "current": current,
         "diagram": _diagram(vehicle, current, tires) if vehicle and swap is None else None,
         "tire_options": [(t, _tire_location(t)) for t in tires],
-        "positions": positions_for(vehicle.kind if vehicle else None), "places": TIRE_PLACES,
+        "positions": positions_for(vehicle.tire_layout if vehicle else None), "places": TIRE_PLACES,
         "currencies": COMMON_CURRENCIES, "mount_rows": range(MOUNT_ROWS),
-        "odometer": VehicleService(db).get_current_odometer(vehicle.id) if vehicle else None,
+        "odometer": VehicleService(db).get_current_odometer(vehicle.id) if vehicle and vehicle.has_odometer else None,
         "can_delete": TireSwapService(db).can_delete(swap) if swap else False,
     }
 
@@ -316,7 +317,7 @@ def _swap_context(db, user, vehicle, swap=None):
 def _read_swap_base(form):
     data = {
         "swap_date": form.date("swap_date", "Datum", required=True),
-        "odometer": form.int("odometer", "Stav tachometru", required=True, min_value=0),
+        "odometer": form.int("odometer", "Stav tachometru", min_value=0),  # povinnost hlídá služba (přívěs bez km)
         "place": form.str("place", "Kde") or "home",
         "service_place": form.str("service_place", "Servis", max_len=100),
         "note": form.str("note", "Poznámka"),
@@ -375,7 +376,7 @@ async def swap_add(request: Request, user=Depends(get_current_user), db=Depends(
 
 def _swap_values(swap):
     service = swap.service_record
-    values = {"vehicle_id": str(swap.vehicle_id), "swap_date": iso(swap.swap_date), "odometer": str(swap.odometer),
+    values = {"vehicle_id": str(swap.vehicle_id), "swap_date": iso(swap.swap_date), "odometer": iso(swap.odometer),
               "place": swap.place, "service_place": (service.place or "") if service else "",
               "note": swap.note or "", **_price_values(service)}
     for m in swap.removed:
@@ -549,7 +550,7 @@ def _check_context(db, user, vehicle, check=None, check_date=None):
     context.update(
         wheels=wheel_layout(vehicle, mounts),
         last=last_readings(db, [m.id for m in mounts], before_check_id=check.id if check else None),
-        odometer=VehicleService(db).get_current_odometer(vehicle.id),
+        odometer=VehicleService(db).get_current_odometer(vehicle.id) if vehicle.has_odometer else None,
     )
     return context
 
@@ -557,7 +558,7 @@ def _check_context(db, user, vehicle, check=None, check_date=None):
 def _read_check(form):
     data = {
         "check_date": form.date("check_date", "Datum", required=True),
-        "odometer": form.int("odometer", "Stav tachometru", required=True, min_value=0),
+        "odometer": form.int("odometer", "Stav tachometru", min_value=0),  # povinnost hlídá služba (přívěs bez km)
         "note": form.str("note", "Poznámka"),
     }
     values = {}
@@ -622,7 +623,7 @@ async def check_detail(request: Request, check_id: int, user=Depends(get_current
 async def check_edit_form(request: Request, check_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     check = TireTreadCheckService(db).get(check_id)
     vehicle = check_record_access(db, user, check, ROLE_EDITOR)
-    values = {"vehicle_id": str(vehicle.id), "check_date": iso(check.check_date), "odometer": str(check.odometer),
+    values = {"vehicle_id": str(vehicle.id), "check_date": iso(check.check_date), "odometer": iso(check.odometer),
               "note": check.note or ""}
     for r in check.readings:
         if r.mount_id:

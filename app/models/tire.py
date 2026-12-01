@@ -9,7 +9,9 @@ from .base import Base
 
 TIRE_SEASONS = ["Letní", "Zimní", "Univerzální"]
 # Pro jaký druh vozidla pneumatika je (stejné klíče jako Vehicle.kind)
-TIRE_KINDS = {"car": "Auto", "moto": "Motorka"}
+TIRE_KINDS = {"car": "Auto", "moto": "Motorka", "trailer": "Přívěs"}
+# Druh v textu hlášek: (pro koho - 4. pád, na čem - 6. pád)
+KIND_WORDS = {"car": ("auto", "autě"), "moto": ("motorku", "motorce"), "trailer": ("přívěs", "přívěsu")}
 TIRE_RIMS = {"alu": "Alu disky", "steel": "Plechové disky", "": "Bez disků"}
 TIRE_PLACES = {"service": "V servisu", "home": "Doma"}
 # Vyřazení nasazených kol se zapisuje jako zvláštní „přezutí“ (sundání bez náhrady) - jen ze správy pneumatiky
@@ -30,13 +32,18 @@ TIRE_POSITIONS = {
 }
 # Motorka: stejné pozice (náprava = kolo), jen jiné popisky; jednotlivá kola a rezerva nedávají smysl
 MOTO_POSITIONS = {"all": "Obě kola", "front": "Přední kolo", "rear": "Zadní kolo"}
+# Přívěs s jednou nápravou: náprava = obě kola, jednotlivá kola levé / pravé a rezerva
+AXLE_POSITIONS = {"front": "Obě kola", "fl": "Levé kolo", "fr": "Pravé kolo", "spare": "Rezerva"}
+AXLE_SHORT = {"front": "", "fl": "L", "fr": "P", "spare": "R"}
+AXLE_WHEELS = [("fl", "L", "levé"), ("fr", "P", "pravé"), ("spare", "R", "rezerva")]
 # Zkratka pozice v přehledu „Teď na vozidlech“ (všechna kola = bez zkratky)
 POSITION_SHORT = {"all": "", "front": "P", "rear": "Z", "fl": "LP", "fr": "PP", "rl": "LZ", "rr": "PZ", "spare": "R"}
 # Kola pro zápis dezénu: klíč, krátký a dlouhý popis
 CAR_WHEELS = [("fl", "LP", "levé přední"), ("fr", "PP", "pravé přední"), ("rl", "LZ", "levé zadní"),
               ("rr", "PZ", "pravé zadní"), ("spare", "R", "rezerva")]
 MOTO_WHEELS = [("f", "P", "přední"), ("r", "Z", "zadní")]
-DAMAGE_POSITIONS = ["Levá přední", "Pravá přední", "Levá zadní", "Pravá zadní", "Přední", "Zadní", "Rezerva"]
+DAMAGE_POSITIONS = ["Levá přední", "Pravá přední", "Levá zadní", "Pravá zadní", "Přední", "Zadní", "Levá", "Pravá",
+                    "Rezerva"]
 # Zákonné minimum hloubky dezénu (mm): zimní a univerzální (v zimním období) 4 mm, letní 1,6 mm
 LEGAL_MIN_TREAD = {"Zimní": 4.0, "Univerzální": 4.0, "Letní": 1.6}
 # Motorka: 1,6 mm bez ohledu na typ (povinnost zimních pneumatik se na motorky nevztahuje)
@@ -48,8 +55,11 @@ TIRE_MAX_AGE_YEARS = 6  # starší pneumatiky tvrdnou - doporučená výměna
 
 
 def position_label(position, kind=None):
+    """kind = rozložení kol vozidla (Vehicle.tire_layout): "car", "moto", "axle"."""
     if kind == "moto" and position in MOTO_POSITIONS:
         return MOTO_POSITIONS[position]
+    if kind == "axle" and position in AXLE_POSITIONS:
+        return AXLE_POSITIONS[position]
     return TIRE_POSITIONS.get(position, (position or "", None))[0]
 
 
@@ -57,6 +67,8 @@ def positions_for(kind):
     """Pozice nabízené pro druh vozidla: {klíč: popisek}."""
     if kind == "moto":
         return dict(MOTO_POSITIONS)
+    if kind == "axle":
+        return dict(AXLE_POSITIONS)
     return {key: label for key, (label, _) in TIRE_POSITIONS.items()}
 
 
@@ -65,7 +77,7 @@ def tread_wheels(position, kind=None):
     slots = position_slots(position)
     if kind == "moto":
         return [w for w in MOTO_WHEELS if (w[0] == "f" and "fl" in slots) or (w[0] == "r" and "rl" in slots)]
-    return [w for w in CAR_WHEELS if w[0] in slots]
+    return [w for w in (AXLE_WHEELS if kind == "axle" else CAR_WHEELS) if w[0] in slots]
 
 
 _SIZE_RE = re.compile(r"(\d{2,3})\s*/\s*(\d{2,3})\s*-?\s*Z?R?F?\s*(\d{2})", re.IGNORECASE)
@@ -128,7 +140,7 @@ def slots_short(slots, kind=None):
     """Místa -> zkratka kol: {fl} -> "LP", motorka {fl, fr} -> "P"."""
     if kind == "moto":
         return " ".join(x for x, keys in (("P", {"fl", "fr"}), ("Z", {"rl", "rr"})) if slots & keys)
-    return " ".join(short for key, short, _ in CAR_WHEELS if key in slots)
+    return " ".join(short for key, short, _ in (AXLE_WHEELS if kind == "axle" else CAR_WHEELS) if key in slots)
 
 
 def slots_position(slots):
@@ -262,7 +274,7 @@ class TireSwap(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False)
     swap_date = Column(Date, nullable=False)
-    odometer = Column(Integer, nullable=False)
+    odometer = Column(Integer, nullable=True)  # přívěs bez tachometru
     place = Column(String(10), nullable=False, default="home")
     service_record_id = Column(Integer, ForeignKey("service_records.id", ondelete="SET NULL"), nullable=True)
     note = Column(Text, nullable=True)
@@ -294,7 +306,7 @@ class TireMount(Base):
     position = Column(String(10), nullable=False, default="all")
     swap_id = Column(Integer, ForeignKey("tire_swaps.id", ondelete="CASCADE"), nullable=False, index=True)
     mounted_date = Column(Date, nullable=False)
-    mounted_km = Column(Integer, nullable=False)
+    mounted_km = Column(Integer, nullable=True)  # přívěs bez tachometru
     removed_swap_id = Column(Integer, ForeignKey("tire_swaps.id", ondelete="SET NULL"), nullable=True, index=True)
     removed_date = Column(Date, nullable=True)
     removed_km = Column(Integer, nullable=True)
@@ -308,7 +320,8 @@ class TireMount(Base):
 
     @property
     def kind(self):
-        return self.vehicle.kind if self.vehicle is not None else None
+        """Rozložení kol vozidla (Vehicle.tire_layout): "car", "moto", "axle" (přívěs s jednou nápravou)."""
+        return self.vehicle.tire_layout if self.vehicle is not None else None
 
     @property
     def position_label(self):
@@ -316,8 +329,9 @@ class TireMount(Base):
 
     @property
     def position_short(self):
-        """Zkratka kol pro přehled: všechna = "", náprava P / Z, kolo LP, PP, LZ, PZ, rezerva R."""
-        return POSITION_SHORT.get(self.position, "")
+        """Zkratka kol pro přehled: všechna = "", náprava P / Z, kolo LP, PP, LZ, PZ, rezerva R
+        (přívěs s jednou nápravou: obě kola = "", L, P, R)."""
+        return (AXLE_SHORT if self.kind == "axle" else POSITION_SHORT).get(self.position, "")
 
     @property
     def pieces(self):
@@ -340,7 +354,7 @@ class TireMount(Base):
         """Dezén při sundání pro zobrazení: "LP 5,5 · PP 5,6 · LZ 6,5" nebo jen "5,5"."""
         values = self.tread_map
         if values:
-            short = {w[0]: w[1] for w in CAR_WHEELS + MOTO_WHEELS}
+            short = {w[0]: w[1] for w in CAR_WHEELS + MOTO_WHEELS + (AXLE_WHEELS if self.kind == "axle" else [])}
             return " · ".join(f"{short.get(k, k)} {v.replace('.', ',')}" for k, v in values.items())
         if self.removed_tread_mm is not None:
             return f"{self.removed_tread_mm}".replace(".", ",")
@@ -376,7 +390,7 @@ class TireTreadCheck(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False)
     check_date = Column(Date, nullable=False)
-    odometer = Column(Integer, nullable=False)
+    odometer = Column(Integer, nullable=True)  # přívěs bez tachometru
     note = Column(Text, nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
@@ -417,6 +431,8 @@ class TireTreadReading(Base):
 
     @property
     def wheel_short(self):
+        if self.mount is not None and self.mount.kind == "axle":  # přívěs s jednou nápravou: L / P / R
+            return next((w[1] for w in AXLE_WHEELS if w[0] == self.wheel), self.wheel)
         return WHEEL_LABELS.get(self.wheel, (self.wheel, self.wheel))[0]
 
     @property
@@ -450,7 +466,7 @@ class TireRetirement(Base):
     @property
     def wheels_label(self):
         """Zkratka vyřazených kol (LP, P…); kusy ze skladu se nepopisují."""
-        kind = self.vehicle.kind if self.vehicle is not None else self.tire.kind
+        kind = self.vehicle.tire_layout if self.vehicle is not None else self.tire.kind
         return slots_short(self.slots, kind)
 
     @property

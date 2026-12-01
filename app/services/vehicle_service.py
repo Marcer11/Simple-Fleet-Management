@@ -6,7 +6,10 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
 from models import Vehicle, VehicleShare, FuelRecord, ServiceRecord, Expense, VehicleNote
-from models.vehicle import ROLE_OWNER, ROLE_EDITOR, ROLE_VIEWER, ROLE_LEVELS, SHARE_ROLES, VEHICLE_KINDS, KIND_CAR
+from models.vehicle import (
+    ROLE_OWNER, ROLE_EDITOR, ROLE_VIEWER, ROLE_LEVELS, SHARE_ROLES, VEHICLE_KINDS, KIND_CAR, KIND_TRAILER,
+    TRAILER_TYPES, TRAILER_AXLES,
+)
 from services.errors import ValidationError, NotFoundError, PermissionDeniedError
 from services.pricing import to_decimal, Q2
 from services.user_service import normalize_email
@@ -19,8 +22,10 @@ VEHICLE_FIELDS = (
     "brand", "model", "production_year", "color", "color_hex", "license_plate",
     "vin", "note", "purchase_date", "sale_date", "is_active", "purchase_price", "sale_price", "kind",
     "tire_sizes", "purchase_odometer", "sale_odometer", "is_rental", "engine_volume", "engine_power",
-    "lender", "fuel", "alt_fuel",
+    "lender", "fuel", "alt_fuel", "trailer_type", "axles",
 )
+# Přívěs nemá motor, palivo ani tachometr
+TRAILER_EMPTY_FIELDS = ("fuel", "alt_fuel", "engine_volume", "engine_power", "purchase_odometer", "sale_odometer")
 
 
 def normalize_plate(value):
@@ -97,6 +102,7 @@ class VehicleService:
         current = {field: getattr(vehicle, field) for field in VEHICLE_FIELDS}
         current.update(data)
         validated = self._validate(current)
+        self._check_kind_change(vehicle, validated)
         sold_before = vehicle.sale_date
         for key in data:
             setattr(vehicle, key, validated[key])
@@ -104,6 +110,18 @@ class VehicleService:
             vehicle.is_active = False  # zapsaný prodej vozidlo vyřadí z aktivních
         self._commit()
         return vehicle
+
+    def _check_kind_change(self, vehicle, validated):
+        """Změna druhu (nebo počtu náprav přívěsu) nesmí rozbít nasazené pneumatiky ani tankování."""
+        new = Vehicle(kind=validated.get("kind") or KIND_CAR, axles=validated.get("axles"))
+        if new.tire_layout != vehicle.tire_layout or new.kind != (vehicle.kind or KIND_CAR):
+            from services.tire_service import open_mounts
+            if open_mounts(self.session, vehicle.id):
+                raise ValidationError("Na vozidle jsou nasazené pneumatiky – druh vozidla ani počet náprav nejde "
+                                      "změnit, dokud je přezutím nesundáte.")
+        if new.is_trailer and not vehicle.is_trailer and vehicle.fuel_records:
+            raise ValidationError(f"Vozidlo má zapsaná tankování ({len(vehicle.fuel_records)}) – přívěs tankování "
+                                  "nemá, druh proto nejde změnit.")
 
     def _validate(self, data):
         data = {key: value for key, value in data.items() if key in VEHICLE_FIELDS}
@@ -121,6 +139,20 @@ class VehicleService:
             data["kind"] = data["kind"] or KIND_CAR
             if data["kind"] not in VEHICLE_KINDS:
                 errors.append("Neplatný druh vozidla.")
+            if data["kind"] == KIND_TRAILER:
+                for key in TRAILER_EMPTY_FIELDS:
+                    data[key] = None
+                data["trailer_type"] = (data.get("trailer_type") or "").strip() or None
+                if data["trailer_type"] and data["trailer_type"] not in TRAILER_TYPES:
+                    errors.append("Neznámý typ přívěsu.")
+                try:
+                    data["axles"] = int(data.get("axles") or 1)
+                except (TypeError, ValueError):
+                    data["axles"] = 0
+                if data["axles"] not in TRAILER_AXLES:
+                    errors.append("Přívěs může mít jednu nebo dvě nápravy.")
+            else:
+                data["trailer_type"] = data["axles"] = None
         if data.get("brand") and len(data["brand"]) > 50:
             errors.append("Značka může mít nejvýše 50 znaků.")
         if data.get("model") and len(data["model"]) > 50:

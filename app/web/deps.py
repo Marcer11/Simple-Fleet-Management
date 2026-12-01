@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from starlette.templating import Jinja2Templates
 
 from models.fuel_record import FUEL_CATEGORIES
-from models.vehicle import ROLE_LEVELS, SHARE_ROLES
+from models.vehicle import ROLE_LEVELS, SHARE_ROLES, TRAILER_TYPES, TRAILER_AXLES
 from services import db as db_module
 from services.places import place_url
 from services.tire_service import tires_on_vehicle
@@ -193,6 +193,8 @@ templates.env.filters.update({
 templates.env.globals.update({
     "role_level": lambda role: ROLE_LEVELS.get(role, 0),
     "fuel_choices": [(c, c) for c in FUEL_CATEGORIES],  # druhy paliva (formulář vozidla)
+    "trailer_types": [(t, t) for t in TRAILER_TYPES],  # typ přívěsu (formulář vozidla)
+    "trailer_axles": [(str(k), v) for k, v in TRAILER_AXLES.items()],
     "place_url": place_url,  # odkaz na detail místa (servis, pumpa, místo výdaje)
     "tires_on_vehicle": tires_on_vehicle,  # nasazené pneumatiky po pneumatikách se zkratkou kol
 })

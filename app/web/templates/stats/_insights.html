@@ -13,6 +13,8 @@
 {% endif %}
 {%- endmacro %}
 {% set has_rental = insights.by_year|selectattr("rental")|list %}
+{# přívěs: bez km a paliva #}
+{% set fuel_cols = not (vehicle is defined and vehicle and vehicle.is_trailer) %}
 
 {% if insights.by_year %}
 <div class="card">
@@ -20,24 +22,28 @@
     <div class="table-wrap">
     <table class="by-year">
         <thead><tr>
-            <th>Rok</th><th class="num">Ujeto</th><th class="num">Palivo</th><th class="num">Servis</th><th class="num">Výdaje</th>
+            <th>Rok</th>{% if fuel_cols %}<th class="num">Ujeto</th><th class="num">Palivo</th>{% endif %}<th class="num">Servis</th><th class="num">Výdaje</th>
             {% if has_rental %}<th class="num">Půjčovné</th>{% endif %}<th class="num">Celkem</th><th class="share-col"></th>
-            <th class="num">Kč/km</th><th class="num">Natankováno</th><th class="num" title="Průměrná cena za litr (vážená množstvím)">Kč/l</th>
+            {% if fuel_cols %}<th class="num">Kč/km</th><th class="num">Natankováno</th><th class="num" title="Průměrná cena za litr (vážená množstvím)">Kč/l</th>{% endif %}
         </tr></thead>
         <tbody>
         {% for y in insights.by_year %}
         <tr>
             <td>{{ y.year }}</td>
+            {% if fuel_cols %}
             <td class="num nowrap">{{ y.km|km if y.km else "–" }}</td>
             <td class="num nowrap">{{ y.fuel|czk(0) }}</td>
+            {% endif %}
             <td class="num nowrap">{{ y.service|czk(0) }}</td>
             <td class="num nowrap">{{ y.expense|czk(0) }}</td>
             {% if has_rental %}<td class="num nowrap">{{ y.rental|czk(0) }}</td>{% endif %}
             <td class="num nowrap"><strong>{{ y.total|czk(0) }}</strong></td>
             <td class="share-col">{{ share(y.total, insights.max_year_total) }}</td>
+            {% if fuel_cols %}
             <td class="num nowrap">{{ y.cost_per_km|num(2) if y.cost_per_km else "–" }}</td>
             <td class="num nowrap">{{ (y.volume_l|num(0) ~ " l") if y.volume_l else "–" }}</td>
             <td class="num nowrap">{{ y.avg_price_l|num(2) if y.avg_price_l else "–" }}</td>
+            {% endif %}
         </tr>
         {% endfor %}
         </tbody>

@@ -176,11 +176,13 @@ class DefaultServiceInterval(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     service_type = Column(String(50), nullable=False)
-    vehicle_kind = Column(String(10), nullable=True)  # None = všechna vozidla, jinak "car" / "moto"
+    vehicle_kind = Column(String(10), nullable=True)  # None = všechna vozidla, jinak "car" / "moto" / "trailer"
     interval_months = Column(Integer, nullable=True)
     interval_km = Column(Integer, nullable=True)
 
     def applies_to(self, vehicle):
+        if vehicle.kind == "trailer" and not self.interval_months:
+            return False  # přívěs nemá tachometr - jen kilometrový interval nedává smysl
         return self.vehicle_kind in (None, "", vehicle.kind or "car")
 
 

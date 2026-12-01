@@ -74,8 +74,8 @@
         <div class="field">
             <label for="flt-kind">Pro</label>
             <select id="flt-kind" name="kind">
-                <option value="">Auta i motorky</option>
-                {% for value, label in kinds.items() %}<option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ "Auto" if value == "car" else "Motorku" }}</option>{% endfor %}
+                <option value="">Všechna vozidla</option>
+                {% for value, label in kinds.items() %}<option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ {"car": "Auto", "moto": "Motorku", "trailer": "Přívěs"}.get(value, label) }}</option>{% endfor %}
             </select>
         </div>
         <div class="field">

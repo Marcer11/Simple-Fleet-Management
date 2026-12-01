@@ -12,6 +12,13 @@
 </g>
 {%- endmacro %}
 
+{# Přívěs v nákresu: oj vpředu a korba #}
+{% macro trailer_body() -%}
+<text x="80" y="12" text-anchor="middle" class="veh-front">▲ oj</text>
+<path d="M80 20 V44 M56 70 L80 38 L104 70" class="veh-bar"/>
+<rect x="22" y="70" width="116" height="244" rx="10" class="veh-body"/>
+{%- endmacro %}
+
 {# Pole pro hloubku dezénu jednoho kola #}
 {% macro wheel_input(w) -%}
 <div class="wheel-cell wheel-cell-{{ w.key }}">
@@ -59,7 +66,7 @@
         </div>
         {% if vehicle %}
         {{ m.field("check_date", "Datum", "date", required=true, max=today.isoformat()) }}
-        {{ m.field("odometer", "Stav tachometru (km)", "number", required=true, min=0, step=1, inputmode="numeric", placeholder=(odometer if odometer is not none else "")) }}
+        {% if vehicle.has_odometer %}{{ m.field("odometer", "Stav tachometru (km)", "number", required=true, min=0, step=1, inputmode="numeric", placeholder=(odometer if odometer is not none else "")) }}{% endif %}
         {% endif %}
     </div>
     {% if not vehicle %}
@@ -82,13 +89,34 @@
         </svg>
         {{ wheel_input(by_key["r"]) }}
     </div>
-    {% else %}
+    {% elif vehicle.tire_layout == "axle" %}
     <div class="check-board">
         {{ wheel_input(by_key["fl"]) }}
-        <svg class="veh-svg check-figure" viewBox="0 0 160 330" role="img" aria-label="Nákres auta">
+        <svg class="veh-svg check-figure" viewBox="0 0 160 330" role="img" aria-label="Nákres přívěsu">
             <defs><linearGradient id="sfm-allseason" x1="0" x2="1" y1="0" y2="0">
                 <stop offset="0" class="stop-winter"/><stop offset=".5" class="stop-winter"/>
                 <stop offset=".5" class="stop-summer"/><stop offset="1" class="stop-summer"/></linearGradient></defs>
+            {{ trailer_body() }}
+            {{ wheel_shape(by_key["fl"], 2, 150) }}
+            {{ wheel_shape(by_key["fr"], 130, 150) }}
+        </svg>
+        {{ wheel_input(by_key["fr"]) }}
+        {% if by_key["spare"].mount %}{{ wheel_input(by_key["spare"]) }}{% endif %}
+    </div>
+    {% else %}
+    <div class="check-board">
+        {{ wheel_input(by_key["fl"]) }}
+        <svg class="veh-svg check-figure" viewBox="0 0 160 330" role="img" aria-label="{{ 'Nákres přívěsu' if vehicle.is_trailer else 'Nákres auta' }}">
+            <defs><linearGradient id="sfm-allseason" x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0" class="stop-winter"/><stop offset=".5" class="stop-winter"/>
+                <stop offset=".5" class="stop-summer"/><stop offset="1" class="stop-summer"/></linearGradient></defs>
+            {% if vehicle.is_trailer %}
+            {{ trailer_body() }}
+            {{ wheel_shape(by_key["fl"], 2, 118) }}
+            {{ wheel_shape(by_key["fr"], 130, 118) }}
+            {{ wheel_shape(by_key["rl"], 2, 196) }}
+            {{ wheel_shape(by_key["rr"], 130, 196) }}
+            {% else %}
             <text x="80" y="12" text-anchor="middle" class="veh-front">▲ předek</text>
             <rect x="22" y="22" width="116" height="292" rx="44" class="veh-body"/>
             <path d="M38 112 Q80 94 122 112 L114 146 Q80 136 46 146 Z" class="veh-glass"/>
@@ -98,6 +126,7 @@
             {{ wheel_shape(by_key["fr"], 130, 56) }}
             {{ wheel_shape(by_key["rl"], 2, 216) }}
             {{ wheel_shape(by_key["rr"], 130, 216) }}
+            {% endif %}
         </svg>
         {{ wheel_input(by_key["fr"]) }}
         {{ wheel_input(by_key["rl"]) }}

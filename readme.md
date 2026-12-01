@@ -66,11 +66,18 @@ upomínky a výdaje. Vznikla jako projekt kurzu Python (Robodream).
   - uživatel, se kterým je vozidlo sdíleno, může sdílení sám ukončit
 
 ### Vozidla
-Druh (auto / motorka), značka, model, rok výroby, palivo a alternativní palivo (benzín, nafta, LPG, CNG,
+Druh (auto / motorka / přívěs), značka, model, rok výroby, palivo a alternativní palivo (benzín, nafta, LPG, CNG,
 elektřina – formulář tankování pak nabízí jen paliva těchto druhů a u vozidla bez tankování předvyplní
 hlavní palivo), objem motoru (cm³), výkon (kW, v detailu i v koních), barva (+ barva pro zobrazení), SPZ, VIN, poznámka, datum, cena a stav
 tachometru při nákupu a prodeji (ztráta hodnoty, najeto za dobu vlastnictví), rozměry pneumatik dle TP (jen údaj
-u vozidla), aktivní/neaktivní. Vozidlo s datem prodeje se mezi aktivními nezobrazuje (zapsáním prodeje se deaktivuje).
+u vozidla), aktivní/neaktivní.
+**Přívěs** (nákladní, skříňový, karavan, na motorku, na auto, na loď, jiný; jedna nebo dvě nápravy) má stejné
+údaje jako vozidlo kromě paliva, motoru a tachometru: servis, STK a další výdaje, upomínky, pneumatiky,
+poznámky, nákup / prodej i půjčení; nemá tankování (záložka, nabídka „Zapsat“, formulář ani import tankování ho
+nenabízí) a u jeho záznamů (servis, výdaj, přezutí, kontrola dezénu…) se km nezadávají – pole se po výběru
+přívěsu skryjí; přehled a statistiky přívěsu jsou bez spotřeby a km; univerzální intervaly jen na km se na přívěs
+nepoužijí. Druh vozidla (i počet náprav) nejde změnit, dokud jsou na něm nasazené pneumatiky, a vozidlo
+s tankováním nejde změnit na přívěs. Vozidlo s datem prodeje se mezi aktivními nezobrazuje (zapsáním prodeje se deaktivuje).
 Seznam vozidel ve výchozím stavu ukazuje všechna vozidla seřazená podle posledního záznamu (sloupec „Poslední
 záznam“, záložka „Jen aktivní“), dále tachometr, spotřebu, náklady za rok, sloupec „Info“ s ikonami a stav
 (aktivní / neaktivní / prodáno / vráceno); vlastník je až v detailu vozidla. Sloupec „Info“ ukazuje ikony
@@ -154,7 +161,7 @@ Smazání vozidla je schované dole ve formuláři úprav.
   pojišťovna, číslo pojistky, číslo pojistné události a částka uhrazená pojišťovnou (celá cena nebo jen část);
   do nákladů ve statistikách, přehledech a na časové ose se počítá jen to, co zůstalo na majiteli
 - **univerzální servisní intervaly** (`/service-intervals`, Servis → Servisní intervaly) – platí pro všechna
-  vozidla uživatele (volitelně jen auta nebo motorky), pokud u vozidla není interval stejného typu
+  vozidla uživatele (volitelně jen auta, motorky nebo přívěsy), pokud u vozidla není interval stejného typu
   nastaven jinak; vypnutý interval vozidla univerzální interval u vozidla vypne; nabídnou se doporučené
   (olej, filtry, brzdová kapalina, rozvody, STK, klimatizace); u sdíleného vozidla platí intervaly vlastníka
 - **upomínky** podle data a/nebo tachometru, jednorázové i opakované (denně–ročně, po X km),
@@ -163,11 +170,11 @@ Smazání vozidla je schované dole ve formuláři úprav.
 
 ### Pneumatiky (`/tires`)
 - vlastní stránka v menu: co je teď na kterém vozidle, sklad všech pneumatik s filtrem
-  (stav, typ, auto / motorka, vozidlo), historie přezutí a poškození; sloupec „Kde je“ ukazuje ikonu
+  (stav, typ, auto / motorka / přívěs, vozidlo), historie přezutí a poškození; sloupec „Kde je“ ukazuje ikonu
   (vozidlo, sklad, vyřazeno) s jedním řádkem textu, podrobnosti jsou v bublině po najetí myší; název pneumatiky
   je bez typu (ten ukazuje ikona) a bez disků
 - **pneumatika** = jedna guma, pár nebo sada (počet kusů) – patří uživateli, ne vozidlu, takže ji lze
-  nasazovat na různá vozidla; pro auto, nebo motorku (ikona v seznamu i detailu; na vozidlo jiného
+  nasazovat na různá vozidla; pro auto, motorku, nebo přívěs (ikona v seznamu i detailu; na vozidlo jiného
   druhu ji nelze nasadit a přezutí nabízí jen pneumatiky pro daný druh vozidla); typ (letní / zimní / univerzální), výrobce a model, rozměr, rok výroby
   a DOT, alu / plechové disky / bez disků, dezén při nákupu, vlastní minimum dezénu (např. vyšší u motorky;
   prázdné = zákonné), místo uložení;
@@ -181,7 +188,8 @@ Smazání vozidla je schované dole ve formuláři úprav.
   „Vyřazení pneumatik“; když nezbude žádný kus, je pneumatika vyřazená; vyřazení jde zrušit (kola se
   vrátí na vozidlo, kusy do skladu)
 - **Teď na vozidlech** (přehled pneumatik i souhrn vozidla): pneumatika jednou s ikonou typu a zkratkou kol
-  – všechna kola bez zkratky, náprava P / Z, kola LP, PP, LZ, PZ, rezerva R (např. „PP Z“)
+  – všechna kola bez zkratky, náprava P / Z, kola LP, PP, LZ, PZ, rezerva R (např. „PP Z“); přívěs
+  s jednou nápravou L / P / R
 - **přezutí** na vozidle doma nebo v servisu (v servisu = servisní záznam „Přezutí pneumatik“ s cenou):
   pneumatiky se nasazují na pozice (všechna kola, přední / zadní náprava, jednotlivé kolo, rezerva);
   nasazení na obsazenou pozici původní pneumatiku sundá – při výměně jen předních zůstane zbytek sady
@@ -194,6 +202,9 @@ Smazání vozidla je schované dole ve formuláři úprav.
 - **auto / motorka** (nastavuje se u vozidla): motorka má jen přední a zadní kolo a nedostává upozornění
   na zimní pneumatiky; v přehledu a seznamu vozidel je ikona druhu vozidla a typu nasazených pneumatik
   u SPZ (letní ☀, zimní ❄, univerzální = napůl vločka a slunce)
+- **přívěs**: s jednou nápravou má levé a pravé kolo a rezervu (pozice obě kola / levé / pravé / rezerva, nákres
+  s ojí), tandem má dvě nápravy jako auto; přezutí, kontrola dezénu a vyřazení kol se zapisují bez km
+  (najeto a opotřebení se proto u pneumatik přívěsu nepočítá); upozornění na zimní pneumatiky platí i pro přívěs
 - **kontrola dezénu** – průběžné měření během roku na obrazovce s nákresem vozidla, kde se ke každému
   kolu zapíše hloubka (u kola je vidět i poslední naměřená hodnota); kontroly jsou na časové ose
 - **poškození** (pozice, popis, cena opravy jako výdaj k vozidlu, na kterém pneumatika byla)

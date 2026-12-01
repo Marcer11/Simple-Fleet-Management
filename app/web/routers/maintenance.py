@@ -269,7 +269,7 @@ register_crud(router, CrudConfig(
 # Univerzální intervaly (platí pro všechna vozidla uživatele, pokud vozidlo nemá vlastní)
 # ----------------------------------------------------------------------
 
-KIND_OPTIONS = [("", "Všechna vozidla"), ("car", "Auta"), ("moto", "Motorky")]
+KIND_OPTIONS = [("", "Všechna vozidla"), ("car", "Auta"), ("moto", "Motorky"), ("trailer", "Přívěsy")]
 
 
 def _read_default_interval(form):

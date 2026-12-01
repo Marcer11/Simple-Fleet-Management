@@ -38,6 +38,7 @@ def _vehicle_values(vehicle):
         "lender": vehicle.lender or "",
         "fuel": vehicle.fuel or "", "alt_fuel": vehicle.alt_fuel or "",
         "purchase_odometer": iso(vehicle.purchase_odometer), "sale_odometer": iso(vehicle.sale_odometer),
+        "trailer_type": vehicle.trailer_type or "", "axles": iso(vehicle.axles or 1),
     }
 
 
@@ -66,6 +67,8 @@ def _read_vehicle_form(form):
         "lender": form.str("lender", "Koho auto je", max_len=100),
         "fuel": form.str("fuel", "Palivo"),
         "alt_fuel": form.str("alt_fuel", "Alternativní palivo"),
+        "trailer_type": form.str("trailer_type", "Typ přívěsu", max_len=20),
+        "axles": form.int("axles", "Počet náprav", min_value=1, max_value=2),
     }
     form.check()
     return data
@@ -104,8 +107,8 @@ def _lenders(db, user):
 
 @router.get("/add")
 async def add_vehicle_form(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    return render(request, "vehicles/form.html", vehicle=None, values={"color_hex": "#FFFFFF", "kind": "car"},
-                  lenders=_lenders(db, user))
+    return render(request, "vehicles/form.html", vehicle=None,
+                  values={"color_hex": "#FFFFFF", "kind": "car", "axles": "1"}, lenders=_lenders(db, user))
 
 
 @router.post("/add")
@@ -135,7 +138,8 @@ LEVEL_ORDER = {"overdue": 0, "warning": 1, "ok": 2, "unknown": 3}
 
 def vehicle_head(db, vehicle, role):
     """Společné údaje hlavičky vozidla (detail i statistiky)."""
-    return {"vehicle": vehicle, "role": role, "vehicle_tabs": VEHICLE_TABS,
+    tabs = {key: label for key, label in VEHICLE_TABS.items() if key != "fuel" or vehicle.uses_fuel}
+    return {"vehicle": vehicle, "role": role, "vehicle_tabs": tabs,
             "can_edit": ROLE_LEVELS[role] >= ROLE_LEVELS[ROLE_EDITOR], "is_owner": role == ROLE_OWNER,
             "tire_seasons": mounted_seasons(db, [vehicle.id]).get(vehicle.id)}
 
@@ -156,8 +160,8 @@ async def vehicle_detail(request: Request, vehicle_id: int, tab: str = "", user=
     service = VehicleService(db)
     vehicle = service.get_vehicle_for_user(vehicle_id, user)
     role = service.get_role(vehicle, user)
-    tab = tab if tab in VEHICLE_TABS else ""
-    odometer = service.get_current_odometer(vehicle.id)
+    tab = tab if tab in VEHICLE_TABS and (tab != "fuel" or vehicle.uses_fuel) else ""
+    odometer = service.get_current_odometer(vehicle.id) if vehicle.has_odometer else None
     stats = StatsService(db)
     ids = [vehicle.id]
     context = {**vehicle_head(db, vehicle, role), "tab": tab, "odometer": odometer,

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/fuel-records")
 
 def _filters(request, db, user):
     q = request.query_params
-    vehicles = visible_vehicles(db, user)
+    vehicles = [v for v in visible_vehicles(db, user) if v.uses_fuel]  # přívěsy se netankují
     vehicle_id = parse_filter_int(q.get("vehicle_id"))
     ids = [v.id for v in vehicles if vehicle_id in (None, v.id)]
     if q.get("all"):
@@ -89,14 +89,15 @@ async def stations(request: Request):
 # ----------------------------------------------------------------------
 
 def _import_page(request, db, user, status_code=200, **context):
-    return render(request, "fuel/import.html", status_code=status_code, vehicles=editable_vehicles(db, user),
+    return render(request, "fuel/import.html", status_code=status_code,
+                  vehicles=[v for v in editable_vehicles(db, user) if v.uses_fuel],
                   columns=fuel_import.COLUMNS, timeline_ready=timeline.is_enabled() and bool(user.timeline_api_key),
                   **{"values": {}, "rows": None, "errors": [], **context})
 
 
 @router.get("/import")
 async def import_form(request: Request, vehicle_id: int = None, user=Depends(get_current_user), db=Depends(get_db)):
-    vehicles = editable_vehicles(db, user)
+    vehicles = [v for v in editable_vehicles(db, user) if v.uses_fuel]
     if vehicle_id is None and len(vehicles) == 1:
         vehicle_id = vehicles[0].id
     return _import_page(request, db, user, values={"vehicle_id": str(vehicle_id or ""), "price_mode": "unit"})
@@ -111,6 +112,8 @@ async def import_preview(request: Request, user=Depends(get_current_user), db=De
         vehicle = VehicleService(db).get_vehicle_for_user(int(values["vehicle_id"] or 0), user, ROLE_EDITOR)
     except (ValueError, NotFoundError):
         return _import_page(request, db, user, 400, values=values, error="Vyberte vozidlo.")
+    if not vehicle.uses_fuel:
+        return _import_page(request, db, user, 400, values=values, error="Přívěs se netankuje.")
     content = await upload.read() if upload is not None and hasattr(upload, "read") else b""
     if not content.strip():
         return _import_page(request, db, user, 400, values=values, error="Vyberte soubor CSV.")
@@ -193,7 +196,7 @@ async def timeline_stop(request: Request, user=Depends(get_current_user)):
 
 
 def _form_context(db, user, record=None):
-    vehicles = editable_vehicles(db, user)
+    vehicles = [v for v in editable_vehicles(db, user) if v.uses_fuel or (record and record.vehicle_id == v.id)]
     ids = [v.id for v in vehicles]
     service = FuelRecordService(db)
     last_records = {v.id: service.get_last_record(v.id) for v in vehicles}

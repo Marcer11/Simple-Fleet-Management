@@ -13,8 +13,8 @@ from sqlalchemy.orm import joinedload
 from models import Tire, TireDefect, TireMount, TireRetirement, TireSwap, TireTreadCheck, TireTreadReading
 from models.tire import (
     TIRE_EXPENSE_CATEGORY, TIRE_MAX_AGE_YEARS, TIRE_PLACES, TIRE_POSITIONS, TIRE_RIMS, TIRE_SEASONS, TIRE_KINDS,
-    TIRE_SERVICE_TYPE, CAR_WHEELS, MOTO_POSITIONS, MOTO_WHEELS, SWAP_RETIRE, format_treads, slot_pieces,
-    slots_position, slots_positions,
+    TIRE_SERVICE_TYPE, AXLE_WHEELS, CAR_WHEELS, KIND_WORDS, MOTO_POSITIONS, MOTO_WHEELS, SWAP_RETIRE, format_treads,
+    positions_for, slot_pieces, slots_position, slots_positions,
 )
 from services.errors import NotFoundError, ValidationError
 from services.maintenance_service import (
@@ -24,6 +24,20 @@ from services.maintenance_service import (
 from services.pricing import convert_price, to_decimal
 
 TREAD_MAX = Decimal("20")
+
+
+def _km(session, vehicle_id, odometer):
+    """Stav tachometru u přezutí a kontroly dezénu: povinný, jen přívěs tachometr nemá (km se nezadávají)."""
+    from models import Vehicle
+    vehicle = session.get(Vehicle, vehicle_id)
+    if vehicle is not None and not vehicle.has_odometer:
+        return None
+    return _positive_int(odometer, "Stav tachometru", allow_none=False)
+
+
+def _km_after(mounted_km, km):
+    """True, když nový stav km je menší než stav při nasazení (u přívěsu km chybí - nelze porovnat)."""
+    return mounted_km is not None and km is not None and km < mounted_km
 
 
 def _tread(value, label="Hloubka dezénu"):
@@ -123,7 +137,7 @@ class TireService:
             raise ValidationError("Nákup nemůže být po vyřazení.")
         mount = tire.open_mount
         if mount and mount.vehicle and values["kind"] != (mount.vehicle.kind or "car"):
-            raise ValidationError(f"Pneumatika je nasazená na {'motorce' if mount.vehicle.kind == 'moto' else 'autě'} "
+            raise ValidationError(f"Pneumatika je nasazená na {KIND_WORDS[mount.vehicle.kind or 'car'][1]} "
                                   f"{mount.vehicle.short_name} – nejdřív ji sundejte.")
         for key, value in values.items():
             setattr(tire, key, value)
@@ -218,8 +232,9 @@ def tires_on_vehicle(mounts):
     result = {}
     for m in mounts:
         result.setdefault(m.tire, []).append(m)
-    return [(tire, "" if any(m.position == "all" for m in items) else " ".join(m.position_short for m in items),
-             ", ".join(m.position_label.lower() for m in items), min(items, key=lambda m: m.mounted_km))
+    return [(tire, "" if any(not m.position_short for m in items) else " ".join(m.position_short for m in items),
+             ", ".join(m.position_label.lower() for m in items),
+             min(items, key=lambda m: (m.mounted_date, m.mounted_km or 0)))
             for tire, items in result.items()]
 
 
@@ -250,7 +265,7 @@ class TireSwapService:
             raise ValidationError("Datum přezutí je povinné.")
         if swap_date > date.today():
             raise ValidationError("Datum přezutí nemůže být v budoucnosti.")
-        odometer = _positive_int(odometer, "Stav tachometru", allow_none=False)
+        odometer = _km(self.session, vehicle_id, odometer)
         if place not in TIRE_PLACES and not (retire and place == SWAP_RETIRE):
             raise ValidationError("Neplatné místo přezutí.")
         check_odometer_order(self.session, vehicle_id, datetime.combine(swap_date, datetime.min.time()), odometer,
@@ -278,13 +293,15 @@ class TireSwapService:
                 raise ValidationError("Vyberte pozici pneumatiky.")
             if vehicle.kind == "moto" and position not in MOTO_POSITIONS:
                 raise ValidationError("Na motorce lze nasadit jen přední, zadní nebo obě kola.")
+            if position not in positions_for(vehicle.tire_layout):
+                raise ValidationError("Přívěs má jednu nápravu – nasadit lze obě kola, levé nebo pravé kolo a rezervu.")
             if tire.id in seen:
                 raise ValidationError(f"Pneumatika {tire.text_label} je vybraná dvakrát.")
             if tire.retired_date:
                 raise ValidationError(f"Pneumatika {tire.text_label} je vyřazená.")
             if (tire.kind or "car") != (vehicle.kind or "car"):
-                raise ValidationError(f"Pneumatika {tire.text_label} je pro {'motorku' if tire.is_moto else 'auto'} – "
-                                      f"na {'motorku' if vehicle.kind == 'moto' else 'auto'} ji nelze nasadit.")
+                raise ValidationError(f"Pneumatika {tire.text_label} je pro {KIND_WORDS[tire.kind or 'car'][0]} – "
+                                      f"na {KIND_WORDS[vehicle.kind or 'car'][0]} ji nelze nasadit.")
             slots = TIRE_POSITIONS[position][1]
             if slots & new_slots:
                 raise ValidationError("Dvě pneumatiky nemohou být na stejné pozici.")
@@ -321,7 +338,9 @@ class TireSwapService:
                           .filter(TireMount.tire_id == tire.id, TireMount.removed_date.is_(None))):
                 # pneumatika přechází z jiného vozidla - tam se sundá k aktuálnímu stavu tachometru
                 km = vehicles.get_current_odometer(other.vehicle_id) or other.mounted_km
-                self._close(other, swap, max(km, other.mounted_km), None)
+                if km is not None and other.mounted_km is not None:
+                    km = max(km, other.mounted_km)
+                self._close(other, swap, km, None)
             self.session.add(TireMount(tire_id=tire.id, vehicle_id=vehicle.id, position=position, swap=swap,
                                        mounted_date=swap_date, mounted_km=odometer))
         self.session.flush()
@@ -341,7 +360,8 @@ class TireSwapService:
         """Úprava data, km, místa a ceny; nasazené pneumatiky se nemění (na to je nové přezutí)."""
         odometer = self._check_common(swap.vehicle_id, swap_date, odometer, place, exclude_id=swap.id)
         for mount in swap.removed:
-            if mount.mounted_date > swap_date or (mount.vehicle_id == swap.vehicle_id and mount.mounted_km > odometer):
+            if mount.mounted_date > swap_date or (mount.vehicle_id == swap.vehicle_id
+                                                  and _km_after(mount.mounted_km, odometer)):
                 raise ValidationError("Přezutí nemůže být dřív než nasazení pneumatik, které se při něm sundaly.")
         for mount in swap.mounted:
             if mount.removed_date and mount.removed_date < swap_date:
@@ -474,7 +494,7 @@ class TireRetirementService:
                 raise ValidationError(f"Na vozidle je novější přezutí ({last[0]:%d.%m.%Y}) – vyřazení nasazených kol "
                                       "musí být až po něm.")
             km = swaps._check_common(vehicle.id, retire_date, odometer, SWAP_RETIRE, retire=True)
-            if any(km < m.mounted_km for m in mounts):
+            if any(_km_after(m.mounted_km, km) for m in mounts):
                 raise ValidationError("Stav tachometru je menší než při nasazení pneumatiky.")
             swap = TireSwap(vehicle_id=vehicle.id, swap_date=retire_date, odometer=km, place=SWAP_RETIRE)
             self.session.add(swap)
@@ -590,6 +610,10 @@ def wheel_layout(vehicle, mounts):
             slot = "fl" if key == "f" else "rl"
             result.append({"key": key, "short": short, "label": f"{label} kolo",
                            "mount": next((m for m in mounts if slot in m.slots), None)})
+    elif vehicle.tire_layout == "axle":
+        for key, short, label in AXLE_WHEELS:
+            result.append({"key": key, "short": short, "label": label if key == "spare" else f"{label} kolo",
+                           "mount": next((m for m in mounts if key in m.slots), None)})
     else:
         for key, short, label in CAR_WHEELS:
             result.append({"key": key, "short": short, "label": label,
@@ -631,7 +655,7 @@ class TireTreadCheckService:
             raise ValidationError("Datum kontroly je povinné.")
         if check_date > date.today():
             raise ValidationError("Datum kontroly nemůže být v budoucnosti.")
-        odometer = _positive_int(odometer, "Stav tachometru", allow_none=False)
+        odometer = _km(self.session, vehicle.id, odometer)
         check_odometer_order(self.session, vehicle.id, datetime.combine(check_date, datetime.min.time()), odometer,
                              has_time=False, exclude=("tread_check", check.id if check else None))
         mounts = {m.id: m for m in mounts_on(self.session, vehicle.id, check_date)}
@@ -647,7 +671,7 @@ class TireTreadCheckService:
                 raise ValidationError("K tomuto datu byly na voze jiné pneumatiky – zkontrolujte datum kontroly.")
             if wheel not in [w[0] for w in mount.wheels]:
                 raise ValidationError("Neplatné kolo.")
-            if odometer < mount.mounted_km:
+            if _km_after(mount.mounted_km, odometer):
                 raise ValidationError(f"Pneumatika {mount.tire.text_label} byla nasazena až při {mount.mounted_km} km.")
             readings.append(TireTreadReading(tire_id=mount.tire_id, mount_id=mount.id, wheel=wheel, tread_mm=mm))
         if not readings:
@@ -704,9 +728,10 @@ def tire_stats(session, tires, today=None):
                 per_mount[r.check] = min(per_mount.get(r.check, r.tread_mm), r.tread_mm)
         for m in tire.mounts:
             for check, mm in checks.get(m.id, {}).items():
-                measurements.append((check.check_date, km + max(check.odometer - m.mounted_km, 0), mm))
+                if check.odometer is not None and m.mounted_km is not None:
+                    measurements.append((check.check_date, km + max(check.odometer - m.mounted_km, 0), mm))
             end_km = m.removed_km if m.removed_date else odometer(m.vehicle_id)
-            if end_km is not None and end_km >= m.mounted_km:
+            if end_km is not None and m.mounted_km is not None and end_km >= m.mounted_km:
                 km += end_km - m.mounted_km
             days += max(((m.removed_date or today) - m.mounted_date).days, 0)
             if m.removed_tread_mm is not None:

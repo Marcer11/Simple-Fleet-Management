@@ -2,6 +2,7 @@
 {% import "_macros.html" as m with context %}
 {% set vid = vehicle.id %}
 <div class="kpis kpis-compact">
+    {% if vehicle.has_odometer %}
     <div class="kpi"><div class="label">Tachometr</div><div class="value">{{ odometer|km }}</div></div>
     <div class="kpi">
         <div class="label">Průměrná spotřeba</div>
@@ -10,6 +11,10 @@
         </div>
     </div>
     <div class="kpi"><div class="label">Najezdí za rok</div><div class="value">{{ profile.km_per_year|km if profile.km_per_year else "–" }}</div></div>
+    {% else %}{# přívěs: bez tachometru a paliva #}
+    <div class="kpi"><div class="label">Servis {{ today.year }}</div><div class="value">{{ services_year|czk(0) if services_year else "–" }}</div></div>
+    <div class="kpi"><div class="label">Výdaje {{ today.year }}</div><div class="value">{{ expenses_year.cost|czk(0) if expenses_year.cost else "–" }}</div></div>
+    {% endif %}
     <div class="kpi"><div class="label">Náklady {{ today.year }}</div><div class="value">{{ year_cost|czk(0) if year_cost else "–" }}</div></div>
 </div>
 
@@ -21,6 +26,7 @@
 {% endif %}
 
 <div class="summary-grid">
+    {% if vehicle.uses_fuel %}
     <section class="summary-card">
         <h3>{{ m.icon("fuel") }} <a href="/vehicles/{{ vid }}?tab=fuel">Tankování</a></h3>
         {% if last_fuel %}
@@ -28,6 +34,7 @@
         <div class="line muted">Letos {{ fuel_year.count }}× · {{ fuel_year.cost|czk(0) }}</div>
         {% else %}<div class="line muted">Zatím žádné tankování.</div>{% endif %}
     </section>
+    {% endif %}
     <section class="summary-card">
         <h3>{{ m.icon("service") }} <a href="/vehicles/{{ vid }}?tab=service">Servis</a></h3>
         {% if last_service %}
@@ -48,7 +55,7 @@
     <section class="summary-card">
         <h3>{{ m.icon("tire") }} <a href="/vehicles/{{ vid }}?tab=tires">Pneumatiky</a></h3>
         {% for tire, short, positions, mnt in tires_on_vehicle(mounted_tires) %}
-        <div class="line">{{ m.tire_name(tire) }}{% if short %} <span class="pos" title="{{ positions }}">{{ short }}</span>{% endif %}{% if odometer is not none and odometer >= mnt.mounted_km %} <span class="muted small">· {{ (odometer - mnt.mounted_km)|km }}</span>{% endif %}</div>
+        <div class="line">{{ m.tire_name(tire) }}{% if short %} <span class="pos" title="{{ positions }}">{{ short }}</span>{% endif %}{% if odometer is not none and mnt.mounted_km is not none and odometer >= mnt.mounted_km %} <span class="muted small">· {{ (odometer - mnt.mounted_km)|km }}</span>{% endif %}</div>
         {% else %}<div class="line muted">Na voze není zapsaná žádná pneumatika.</div>{% endfor %}
     </section>
 </div>

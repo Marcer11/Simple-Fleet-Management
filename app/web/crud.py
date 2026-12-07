@@ -27,6 +27,9 @@ class CrudConfig:
     track_author: bool = False       # uložit created_by_id (kdo záznam zapsal)
     redirect: Callable = None        # (vehicle) -> URL po uložení / smazání; výchozí detail vozidla
     view: Callable = None            # (record) -> detail záznamu jen pro čtení (web/record_views.py)
+    attachments: bool = False        # formulář umí rovnou nahrát přílohy (pole "attachments")
+    after_save: Callable = None      # (db, user, record, form) - doplňky po uložení (např. body u pokuty)
+    extra_values: Callable = None    # (db, user, record) -> další hodnoty formuláře při úpravě
 
 
 def register_crud(router: APIRouter, cfg: CrudConfig):
@@ -35,7 +38,20 @@ def register_crud(router: APIRouter, cfg: CrudConfig):
 
     def context(db, user, record=None):
         return {"record": record, "vehicles": editable_vehicles(db, user), "currencies": COMMON_CURRENCIES,
-                **cfg.extra_context(db, user)}
+                "with_attachments": cfg.attachments, **cfg.extra_context(db, user)}
+
+    async def files(raw_form):
+        if not cfg.attachments:
+            return []
+        from web.routers.attachments import read_form_files
+        return await read_form_files(raw_form)
+
+    def finish(request, db, user, record, form, prepared):
+        if cfg.after_save:
+            cfg.after_save(db, user, record, form)
+        if prepared:
+            from web.routers.attachments import save_form_files
+            save_form_files(request, db, user, record, prepared)
 
     async def add_form(request: Request, vehicle_id: int = None, user=Depends(get_current_user), db=Depends(get_db)):
         ctx = context(db, user)
@@ -48,13 +64,16 @@ def register_crud(router: APIRouter, cfg: CrudConfig):
         return render(request, cfg.template, values=values, **ctx)
 
     async def add_post(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-        form = FormReader(await request.form())
+        raw_form = await request.form()
+        form = FormReader(raw_form)
         try:
             data = cfg.read_form(form)
             vehicle = VehicleService(db).get_vehicle_for_user(data["vehicle_id"], user, ROLE_EDITOR)
             if cfg.track_author:
                 data["created_by_id"] = user.id
-            cfg.service_cls(db).create(**data)
+            prepared = await files(raw_form)
+            record = cfg.service_cls(db).create(**data)
+            finish(request, db, user, record, form, prepared)
         except (ValidationError, NotFoundError) as e:
             db.rollback()
             return render(request, cfg.template, status_code=400, values=form.values, error=str(e),
@@ -66,17 +85,23 @@ def register_crud(router: APIRouter, cfg: CrudConfig):
     async def edit_form(request: Request, record_id: int, user=Depends(get_current_user), db=Depends(get_db)):
         record = cfg.service_cls(db).get(record_id)
         check_record_access(db, user, record, ROLE_EDITOR)
-        return render(request, cfg.template, values=cfg.to_values(record), **context(db, user, record))
+        values = cfg.to_values(record)
+        if cfg.extra_values:
+            values.update(cfg.extra_values(db, user, record))
+        return render(request, cfg.template, values=values, **context(db, user, record))
 
     async def edit_post(request: Request, record_id: int, user=Depends(get_current_user), db=Depends(get_db)):
         service = cfg.service_cls(db)
         record = service.get(record_id)
         check_record_access(db, user, record, ROLE_EDITOR)
-        form = FormReader(await request.form())
+        raw_form = await request.form()
+        form = FormReader(raw_form)
         try:
             data = cfg.read_form(form)
             vehicle = VehicleService(db).get_vehicle_for_user(data["vehicle_id"], user, ROLE_EDITOR)
+            prepared = await files(raw_form)
             service.update(record, data)
+            finish(request, db, user, record, form, prepared)
         except (ValidationError, NotFoundError) as e:
             db.rollback()
             return render(request, cfg.template, status_code=400, values=form.values, error=str(e),

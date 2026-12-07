@@ -6,3 +6,5 @@ from .maintenance import ServiceRecord, ServiceInterval, DefaultServiceInterval,
 from .fuel_type import FuelType
 from .vehicle_note import VehicleNote
 from .tire import Tire, TireSwap, TireMount, TireDefect, TireTreadCheck, TireTreadReading, TireRetirement
+from .points import PointEntry
+from .attachment import Attachment

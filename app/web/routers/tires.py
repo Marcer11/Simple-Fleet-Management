@@ -18,7 +18,9 @@ from services.tire_service import (
 )
 from services.vehicle_service import VehicleService
 from web import record_views
-from web.common import COMMON_CURRENCIES, check_record_access, editable_vehicles, render_record, visible_vehicles
+from web.common import (
+    COMMON_CURRENCIES, attachment_context, check_record_access, editable_vehicles, render_record, visible_vehicles,
+)
 from web.deps import get_db, get_current_user, flash, render
 from web.forms import FormReader, iso, parse_filter_int, rate_from_record
 
@@ -209,7 +211,8 @@ async def tire_detail(request: Request, tire_id: int, user=Depends(get_current_u
                   defects=TireDefectService(db).for_tires([tire.id]),
                   editable_ids=set(VehicleService(db).get_accessible_ids(user, ROLE_EDITOR)),
                   retire=_retire_context(db, tire),
-                  retired_reasons=list(dict.fromkeys(TIRE_RETIRED_REASONS + sorted(used))))
+                  retired_reasons=list(dict.fromkeys(TIRE_RETIRED_REASONS + sorted(used))),
+                  **attachment_context(request, db, tire, True))
 
 
 @router.post("/tires/{tire_id}/retire")
@@ -509,7 +512,8 @@ async def defect_add(request: Request, user=Depends(get_current_user), db=Depend
 @router.get("/tire-defects/{defect_id:int}")
 async def defect_detail(request: Request, defect_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     d = _owned_defect(db, user, defect_id)
-    return render(request, "record_detail.html", view=record_views.tire_defect(d), can_edit=True)
+    return render(request, "record_detail.html", view=record_views.tire_defect(d), can_edit=True,
+                  **attachment_context(request, db, d, True))
 
 
 @router.get("/tire-defects/{defect_id}/edit")

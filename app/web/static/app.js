@@ -969,6 +969,21 @@
         }
     })();
 
+    // Výdaj „Pokuta“: pole pro body do bodového konta jen u této kategorie
+    document.querySelectorAll("[data-fine-field]").forEach(function (box) {
+        const category = document.getElementById("f-category");
+        const input = box.querySelector("input");
+        if (!category || !input) return;
+        const sync = function () {
+            const on = category.value.trim().toLowerCase() === (box.dataset.fineCategory || "").toLowerCase();
+            box.hidden = !on;
+            input.disabled = !on;
+        };
+        category.addEventListener("input", sync);
+        category.addEventListener("change", sync);
+        sync();
+    });
+
     // PWA - registrace service workeru
     if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", function () {

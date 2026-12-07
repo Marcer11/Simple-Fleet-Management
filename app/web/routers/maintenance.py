@@ -13,6 +13,7 @@ from services.maintenance_service import (
     collect_alerts, vignette_valid_until,
 )
 from services import places
+from services.points_service import FINE_CATEGORY, PointsService, is_fine
 from services.vehicle_service import VehicleService
 from web.common import (
     visible_vehicles, check_record_access, default_filter_period, csv_response, decimal_csv,
@@ -130,6 +131,7 @@ register_crud(router, CrudConfig(
     extra_context=_service_context,
     messages={"created": "Servis byl uložen.", "deleted": "Servisní záznam byl smazán."},
     view=record_views.service,
+    attachments=True,
 ))
 
 
@@ -262,6 +264,7 @@ register_crud(router, CrudConfig(
     extra_context=_rental_context,
     messages={"created": "Půjčení bylo uloženo.", "deleted": "Půjčení bylo smazáno."},
     view=record_views.rental,
+    attachments=True,
 ))
 
 
@@ -456,8 +459,23 @@ def _read_expense(form):
     }
     if data["category"] == VIGNETTE_CATEGORY:
         data["vignette_variant"] = form.choice("vignette_variant", "Typ známky", VIGNETTE_VARIANTS)
+    if is_fine(data["category"]):
+        form.int("points", "Body", min_value=0, max_value=50)  # uloží se po výdaji do bodového konta
     form.check()
     return data
+
+
+def _expense_points(db, user, record, form):
+    """Body u pokuty jdou do bodového konta toho, kdo výdaj zapsal / upravil."""
+    points = form.int("points", "Body", min_value=0, max_value=50) if is_fine(record.category) else None
+    service = PointsService(db)
+    if points or service.for_expense(user, record.id) is not None:
+        service.sync_fine(user, record, points)
+
+
+def _expense_point_values(db, user, record):
+    entry = PointsService(db).for_expense(user, record.id)
+    return {"points": str(entry.points) if entry else ""}
 
 
 def _expense_values(e):
@@ -496,10 +514,14 @@ register_crud(router, CrudConfig(
         "vignette_variants": {key: label for key, (label, _) in VIGNETTE_VARIANTS.items()},
         "vignette_days": {key: days for key, (_, days) in VIGNETTE_VARIANTS.items()},
         "places": places.known_names(db, "expense", VehicleService(db).get_accessible_ids(user)),
+        "fine_category": FINE_CATEGORY,
     },
     messages={"created": "Výdaj byl uložen.", "deleted": "Výdaj byl smazán."},
     view=record_views.expense,
     prefill_params=("category", "valid_from"),
+    attachments=True,
+    after_save=_expense_points,
+    extra_values=_expense_point_values,
 ))
 
 
@@ -589,4 +611,5 @@ register_crud(router, CrudConfig(
     prefill_params=("category",),
     track_author=True,
     view=record_views.note,
+    attachments=True,
 ))

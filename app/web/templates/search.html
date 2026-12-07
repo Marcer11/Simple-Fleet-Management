@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ ("Hledat: " ~ q) if q else "Hledat" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Hledat</h1>
+        <div class="sub">Vozidla (i SPZ a VIN), tankování, servis, výdaje, poznámky, upomínky, pneumatiky, přílohy a body</div>
+    </div>
+</div>
+
+<form method="get" action="/search" class="card search-form" role="search">
+    <div class="input-with-button">
+        <input id="f-q" name="q" type="search" value="{{ q }}" maxlength="100" aria-label="Hledaný text" autocomplete="off"{% if not q %} autofocus{% endif %}>
+        <button class="btn btn-primary" type="submit">{{ m.icon("search") }} Hledat</button>
+    </div>
+</form>
+
+{% if q %}
+{% if q|length < min_length %}
+<div class="card empty"><p>Zadejte aspoň {{ min_length }} znaky.</p></div>
+{% elif not groups %}
+<div class="card empty"><p>Pro „{{ q }}“ jsme nic nenašli.</p></div>
+{% else %}
+<p class="small muted">Nalezeno {{ total }} {{ "výsledek" if total == 1 else ("výsledky" if total < 5 else "výsledků") }}{% if total >= 30 %} (v každé skupině nejvýše 30 nejnovějších){% endif %}.</p>
+{% for name, hits in groups.items() %}
+<div class="card">
+    <h2>{{ name }} <span class="muted small">({{ hits|length }})</span></h2>
+    <ul class="search-hits">
+        {% for h in hits %}
+        <li>
+            <a href="{{ h.url }}" class="hit-title"{% if name == "Přílohy" %} target="_blank" rel="noopener"{% endif %}>{{ h.title }}</a>
+            {% if h.detail %}<span class="muted"> · {{ h.detail }}</span>{% endif %}
+            <div class="small muted">
+                {% if h.day %}{{ h.day|date }}{% endif %}{% if h.day and h.vehicle and name != "Vozidla" %} · {% endif %}
+                {% if h.vehicle and name != "Vozidla" %}{{ m.color_dot(h.vehicle) }} {{ h.vehicle.short_name }}{% endif %}
+            </div>
+            {% if h.matched %}<div class="small hit-match">„{{ h.matched }}“</div>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endblock %}

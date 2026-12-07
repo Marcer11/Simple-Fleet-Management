@@ -21,6 +21,8 @@ from web import record_views
 from web.deps import get_db, get_current_user, flash, render
 from web.forms import FormReader, iso, parse_filter_date, parse_filter_int, rate_from_record
 
+from web.routers.attachments import read_form_files, save_form_files
+
 router = APIRouter(prefix="/fuel-records")
 
 
@@ -288,7 +290,8 @@ async def add_form(request: Request, vehicle_id: int = None, user=Depends(get_cu
 
 @router.post("/add")
 async def add_post(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    form = FormReader(await request.form())
+    raw_form = await request.form()
+    form = FormReader(raw_form)
     vehicle_service = VehicleService(db)
     try:
         data = _read_form(form)
@@ -296,6 +299,7 @@ async def add_post(request: Request, user=Depends(get_current_user), db=Depends(
         data["fuel_type"], data["fuel_category"] = fuel_types.resolve(user, data["fuel_type"])
         fuel_types.check_station(user, data["fuel_type"], data["station_name"])
         vehicle = vehicle_service.get_vehicle_for_user(data["vehicle_id"], user, ROLE_EDITOR)
+        prepared = await read_form_files(raw_form)
         record = FuelRecordService(db).create_fuel_record(**data, created_by_id=user.id)
     except (ValidationError, NotFoundError) as e:
         db.rollback()
@@ -305,6 +309,7 @@ async def add_post(request: Request, user=Depends(get_current_user), db=Depends(
     if record.consumption is not None:
         message += f" Spotřeba: {str(record.consumption).replace('.', ',')} {record.unit}/100 km."
     flash(request, message)
+    save_form_files(request, db, user, record, prepared)
     flash_vehicle_alerts(request, db, vehicle)
     if form.raw.get("next") == "add":
         return RedirectResponse(f"/fuel-records/add?vehicle_id={vehicle.id}", status_code=303)
@@ -348,11 +353,13 @@ async def edit_post(request: Request, record_id: int, user=Depends(get_current_u
     service = FuelRecordService(db)
     record = service.get_fuel_record(record_id)
     check_record_access(db, user, record, ROLE_EDITOR)
-    form = FormReader(await request.form())
+    raw_form = await request.form()
+    form = FormReader(raw_form)
     try:
         data = _read_form(form)
         fuel_types = FuelTypeService(db)
         data["fuel_type"], data["fuel_category"] = fuel_types.resolve(user, data["fuel_type"])
+        prepared = await read_form_files(raw_form)
         # starší záznam jde upravit i bez změny paliva a pumpy (nastavení paliv mohlo vzniknout později)
         if (data["fuel_type"], data["station_name"] or "") != (record.fuel_type, record.station_name or ""):
             fuel_types.check_station(user, data["fuel_type"], data["station_name"])
@@ -364,6 +371,7 @@ async def edit_post(request: Request, record_id: int, user=Depends(get_current_u
         return render(request, "fuel/form.html", status_code=400, values=form.values, error=str(e),
                       **_form_context(db, user, record))
     flash(request, "Tankování bylo upraveno.")
+    save_form_files(request, db, user, record, prepared)
     flash_vehicle_alerts(request, db, vehicle)
     return RedirectResponse(f"/vehicles/{vehicle.id}", status_code=303)
 

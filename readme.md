@@ -22,8 +22,9 @@ upomínky a výdaje. Vznikla jako projekt kurzu Python (Robodream).
 
 ### Rozvržení aplikace
 - **hlavní menu**: Přehled, Vozidla, Pneumatiky (entity s vlastním detailem), Tankování, Servis, Výdaje
-  (činnosti s nimi), Místa a Statistiky; ozubené kolo vpravo otevře **Nastavení** se záložkami Účet
-  (jméno, heslo, klíče pro Timeline), Paliva a Servisní intervaly
+  (činnosti s nimi), Místa, Statistiky, Výhled a Body (bodové konto); lupa vpravo otevře **hledání**,
+  ozubené kolo **Nastavení** se záložkami Účet (jméno, heslo, kalendář, klíče pro Timeline), Paliva,
+  Servisní intervaly a Kontrola dat
 - **výchozí obrazovka (Přehled)**: tlačítko „+ Nový záznam“ s nabídkou (tankování, servis, výdaj, poznámka,
   přezutí, kontrola dezénu, upomínka), upozornění a pod nimi časová osa všech vozidel; filtr časové osy je
   skrytý a zobrazí se po kliknutí na „Filtr“
@@ -255,6 +256,65 @@ Smazání vozidla je schované dole ve formuláři úprav.
   tankování), měsíční náklady, ujeté km od začátku období (porovnatelné i u aut s velmi rozdílným
   tachometrem) a cena paliva u každého tankování
 
+### Výhled na 12 měsíců (`/forecast`)
+- samostatná stránka s **odhady** (ve statistikách ani v přehledech nejsou): termíny a náklady po měsících na
+  12 měsíců dopředu, pro všechna vozidla v provozu nebo jedno vybrané
+- **nájezd** z posledního roku (stačí 60 dní záznamů, jinak z celé historie), **palivo** podle nákladů na km
+  (u vozidla bez km podle průměrné měsíční útraty); přívěs palivo ani km nemá
+- **servis podle intervalů**: termín podle času, nebo podle km přepočtených nájezdem na datum (co nastane
+  dřív, odhad podle km je označený „≈“); intervaly se v horizontu opakují; cena = průměr posledních tří
+  servisů stejného typu u vozidla (u servisu s více položkami rovným dílem), jinak u ostatních vozidel
+- **upomínky** s datem nebo km (měsíční a roční se opakují), **obnova platností** (roční dálniční známka,
+  pojištění, daň… – platnosti od 150 dní, podle poslední ceny) a **konec vzorku pneumatik** podle opotřebení
+- graf a tabulka po měsících, seznam termínů s odhadem ceny a tabulka „Z čeho odhad vychází“
+
+### Kalendář (iCal)
+- v **Nastavení → Účet → Kalendář** si každý uživatel vytvoří vlastní **tajnou adresu** (`/calendar/<klíč>.ics`)
+  se všemi vozidly, která v evidenci vidí (vlastní i sdílená, jen v provozu) – k odběru v Google, Apple nebo
+  Outlook kalendáři; adresa jde kdykoli vytvořit znovu (stará přestane platit) nebo zrušit
+- obsahuje jen **pevné termíny** (žádné odhady podle km): pravidelný servis podle času, upomínky s datem,
+  konce platností výdajů (dálniční známka, pojištění…) a vrácení půjčeného vozidla; celodenní události
+  s připomenutím v 9:00 (u upomínek tolik dní předem, kolik mají nastaveno)
+
+### Kontrola dat (Nastavení → Kontrola dat, `/data-check`)
+- nesrovnalosti v záznamech vozidel s odkazem na záznam k opravě: tachometr jdoucí pozpátku (starší data
+  z doby před kontrolou při ukládání), velký skok tachometru, podezřelá spotřeba (pod polovinou / nad
+  dvojnásobkem obvyklé), podezřelá cena za jednotku (o víc než 40 % mimo okolní tankování), možná
+  duplicita tankování, záznam v budoucnosti, před nákupem nebo po prodeji, nevyzvednutý servis (30 dní),
+  nevrácené půjčení (60 dní), chybějící tankování (úsek víc než 3× delší než obvykle), poslední tankování
+  ne do plna, pneumatiky na vozidle mimo provoz a vozidlo v provozu přes půl roku bez záznamu
+- jedna chyba tachometru se hlásí jednou (další kontroly počítají s nejvyšším dosavadním stavem)
+
+### Hledání (`/search`)
+- lupa v horní liště: vozidla (značka, model, SPZ i bez mezer, VIN, poznámka, od koho), tankování (pumpa,
+  adresa, poznámka), servis a výdaje (typ, místo, popis, poznámka, pojišťovna, číslo pojistky a události),
+  poznámky, upomínky, půjčení, pneumatiky (výrobce, model, rozměr, DOT, místo uložení), poškození pneumatik,
+  přílohy (název, popis) a bodové konto; jen v datech, která uživatel vidí, nejvýše 30 nejnovějších ve skupině
+
+### Přílohy
+- fotky (JPEG, PNG, WebP) a PDF k **vozidlu** (TP, pojistka, kupní smlouva – záložka Údaje), ke každému
+  **záznamu** (tankování, servis, výdaj, poznámka, půjčení, přezutí, kontrola dezénu, poškození – v detailu
+  záznamu) a k **pneumatice**; u tankování, servisu, výdaje, poznámky a půjčení i rovnou ve formuláři
+- fotky se **zmenší** na 2 560 px delší strany (doklady zůstanou čitelné), otočí podle EXIF a uloží **bez
+  metadat** (EXIF, poloha GPS); PNG zůstane PNG, ostatní JPEG; k fotce se uloží náhled; HEIC neumíme
+  (iPhone při nahrání z prohlížeče obvykle posílá JPEG); nejvýše `ATTACHMENT_MAX_MB` (20 MB) na soubor
+  a 10 souborů najednou
+- soubory leží na disku serveru (`ATTACHMENTS_DIR`, výchozí `data/attachments`, mimo git) pod náhodným
+  názvem a vydává je jen aplikace **po přihlášení**: přílohy vozidla a jeho záznamů vidí ten, kdo vidí
+  vozidlo (vlastník a sdílení), přidává a maže vlastník a editor; přílohy pneumatik jen vlastník pneumatik
+- smazáním přílohy, záznamu nebo vozidla se smažou i soubory; záznam přesunutý k jinému vozidlu si
+  přílohy nese s sebou
+
+### Bodové konto (`/points`)
+- každý uživatel eviduje **jen svoje body** (ostatní je nevidí): zápis bodů (datum zápisu / právní moci,
+  datum přestupku, popis, propojení s pokutou) a ruční odečet (např. **školení bezpečné jízdy**)
+- body jde zadat rovnou u výdaje **Pokuta** (pole „Body do mého bodového konta“) – zapíšou se tomu, kdo
+  výdaj ukládá; 0 zápis u pokuty zruší; smazáním výdaje body nezmizí
+- stav konta, historie s průběžným stavem, datum dalšího **automatického odečtu** a možnost školení
+  (jednou za kalendářní rok, nejvýše 10 bodů, žádný zápis za 6 bodů)
+- **pravidla jsou měnitelná** (pro případ změny zákona): hranice bodů (12), automatický odečet po N měsících
+  od posledního zápisu bodů (12) o D bodů (4, opakovaně, dokud body zbývají) a odečet za školení (4)
+
 ### Instalace jako aplikace (PWA)
 Na mobilu i v desktopovém Chrome/Edge lze aplikaci „nainstalovat“ (vyžaduje HTTPS). V **Nastavení → Účet**
 je tlačítko „Nainstalovat aplikaci“ (když ho prohlížeč nabídne) a návod pro Android, iPhone a počítač.
@@ -359,7 +419,11 @@ přes SSH aktualizuje kód na serveru, nainstaluje závislosti, **provede migrac
 
 Na serveru je potřeba v `.env` doplnit:
 - `SECRET_KEY` – jinak budou uživatelé po každém restartu odhlášeni
-- `SESSION_HTTPS_ONLY=true`, pokud aplikace běží za HTTPS
+- `SESSION_HTTPS_ONLY=true`, pokud aplikace běží za HTTPS (adresa kalendáře pak začíná `https://`)
+- volitelně `ATTACHMENTS_DIR` (výchozí `data/attachments` v adresáři aplikace – nasazení ho nemaže, je mimo
+  git) a `ATTACHMENT_MAX_MB`; adresář příloh zahrňte do zálohy
+- reverzní proxy musí propustit nahrávání příloh – nginx má výchozí limit 1 MB, nastavte např.
+  `client_max_body_size 25m;`
 
 Aplikace naslouchá na `WEB_HOST:WEB_PORT` (výchozí 127.0.0.1:8000) a počítá s reverzní proxy
 (např. nginx) před sebou. Pro kontrolu dostupnosti slouží `/healthz`.
@@ -393,8 +457,6 @@ Testy nikdy nesahají na databázi z `.env` ani na ČNB (kurz je podvržen).
 
 ## Backlog
 
-- fotografie vozidla a dokladů k výdajům
-- evidence pokut a bodového konta
 - údaje z velkého TP přes API Datové kostky (vyžaduje registraci API klíče)
 - ověření platnosti dálniční známky přímo u eDálnic (až bude veřejné API)
 - e-mailové / push notifikace upomínek

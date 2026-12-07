@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Kontrola dat{% endblock %}
+{% block content %}
+{{ m.settings_head("check") }}
+
+<div class="card">
+    <div class="card-head">
+        <h2>Nesrovnalosti v záznamech</h2>
+        <span class="small muted">{{ vehicle_count }} {{ "vozidlo" if vehicle_count == 1 else ("vozidla" if vehicle_count < 5 else "vozidel") }}</span>
+    </div>
+    <p class="small muted">Tachometr jdoucí pozpátku, velké skoky tachometru, podezřelá spotřeba nebo cena paliva
+        (překlep v množství či ceně), duplicitní tankování, záznamy v budoucnosti nebo mimo dobu vlastnictví,
+        nevyzvednutý servis, nevrácené půjčení, pneumatiky na vozidle mimo provoz a vozidla dlouho bez záznamu.
+        Kliknutím otevřete záznam a opravte ho.</p>
+    {% if issues %}
+    <p>
+        {% if counts.danger %}<span class="badge badge-danger">{{ counts.danger }}× chyba</span>{% endif %}
+        {% if counts.warning %}<span class="badge badge-warning">{{ counts.warning }}× ke kontrole</span>{% endif %}
+        {% if counts.muted %}<span class="badge">{{ counts.muted }}× upozornění</span>{% endif %}
+    </p>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Co</th><th>Vozidlo</th><th>Podrobnosti</th><th class="num">Datum</th></tr></thead>
+        <tbody>
+        {% for i in issues %}
+        <tr>
+            <td class="nowrap"><span class="badge{% if i.level != 'muted' %} badge-{{ i.level }}{% endif %}">{{ i.category }}</span></td>
+            <td class="nowrap">{{ m.color_dot(i.vehicle) }} <a href="/vehicles/{{ i.vehicle.id }}">{{ i.vehicle.short_name }}</a></td>
+            <td>{% if i.url %}<a href="{{ i.url }}">{{ i.text }}</a>{% else %}{{ i.text }}{% endif %}</td>
+            <td class="num nowrap">{{ i.day|date if i.day }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>Žádné nesrovnalosti – data vypadají v pořádku.</p></div>
+    {% endif %}
+</div>
+{% endblock %}

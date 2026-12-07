@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-title" content="Fleet">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="application-name" content="Fleet">
-    <link rel="stylesheet" href="/static/style.css?v=21">
+    <link rel="stylesheet" href="/static/style.css?v=22">
     {% block head %}{% endblock %}
 </head>
 <body>
@@ -26,8 +26,10 @@
     ("/expenses", "Výdaje"),
     ("/places", "Místa"),
     ("/stats", "Statistiky"),
+    ("/forecast", "Výhled"),
+    ("/points", "Body"),
 ] %}
-{% set in_settings = path.startswith("/profile") or path.startswith("/fuel-types") or path.startswith("/service-intervals") %}
+{% set in_settings = path.startswith("/profile") or path.startswith("/fuel-types") or path.startswith("/service-intervals") or path.startswith("/data-check") %}
 <header class="topbar">
     <div class="topbar-inner">
         <a class="brand" href="/"><img src="/static/icons/icon.svg" alt="">Fleet Manager</a>
@@ -38,6 +40,7 @@
             {% endfor %}
         </nav>
         <div class="user-menu">
+            <a href="/search" class="settings-link{% if path.startswith('/search') %} active{% endif %}" title="Hledat" aria-label="Hledat"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>
             <a href="/profile" class="settings-link{% if in_settings %} active{% endif %}" title="Nastavení" aria-label="Nastavení – {{ current_user.name }}"><span class="user-name">{{ current_user.name }}</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></a>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -60,7 +63,7 @@
 </main>
 
 <footer class="site">Simple Fleet Manager</footer>
-<script src="/static/app.js?v=21"></script>
+<script src="/static/app.js?v=22"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

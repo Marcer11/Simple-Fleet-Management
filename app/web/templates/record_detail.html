@@ -28,6 +28,8 @@
     {% endif %}
 </div>
 
+{% if attach_type %}{% include "_attachments.html" %}{% endif %}
+
 {% if can_edit %}
 <div class="card manage">
     <h2>Správa záznamu</h2>

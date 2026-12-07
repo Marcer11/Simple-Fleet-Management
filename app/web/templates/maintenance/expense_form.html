@@ -15,6 +15,10 @@
 {{ m.datalist("expense-places", places) }}
 {{ m.field("odometer", "Stav tachometru (km)", "number", min=0, step=1) }}
 {{ m.price_fields(currencies, "Částka", required=true) }}
+<div class="field" data-fine-field data-fine-category="{{ fine_category }}">
+    <label for="f-points">Body do mého bodového konta</label>
+    <input id="f-points" name="points" type="number" min="0" max="50" step="1" inputmode="numeric" value="{{ m.val('points') }}">
+</div>
 {{ m.insurance_toggle() }}
 {{ m.textarea("note", "Poznámka") }}
 {% endblock %}

@@ -12,7 +12,7 @@
     <a class="btn btn-primary" href="/vehicles/add">Přidat vozidlo</a>
 </div>
 {% else %}
-<form method="post" class="card">
+<form method="post" class="card" enctype="multipart/form-data">
     {{ m.csrf() }}
     <div class="form-grid">
         {{ m.vehicle_select(vehicles, last_odometers, last_fuel_types) }}
@@ -66,6 +66,7 @@
                 {{ m.datalist("payment-methods", payment_methods) }}
             </div>
             {{ m.textarea("note", "Poznámka") }}
+            {{ m.attachments_field() }}
         </div>
     </fieldset>
 

@@ -18,6 +18,13 @@ class User(Base):
     # Klíč, kterým se do evidence přihlašuje Timeline (/api/refuels) - ukládá se jen SHA-256
     api_key_hash = Column(String(64), nullable=True, unique=True, index=True)
     api_key_created_at = Column(DateTime, nullable=True)
+    # Tajná adresa kalendáře (iCal) s termíny vozidel - kdo ji zná, vidí termíny; jde vygenerovat znovu
+    calendar_token = Column(String(64), nullable=True, unique=True, index=True)
+    # Pravidla bodového konta (prázdné = výchozí podle zákona, viz models.points)
+    points_max = Column(Integer, nullable=True)
+    points_deduct_months = Column(Integer, nullable=True)
+    points_deduct_amount = Column(Integer, nullable=True)
+    points_training = Column(Integer, nullable=True)
 
     # Vozidla, která uživatel vlastní
     vehicles = relationship("Vehicle", back_populates="owner")

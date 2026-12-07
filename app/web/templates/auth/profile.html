@@ -86,6 +86,45 @@
     </div>
     {% endif %}
 
+    <div class="card" id="calendar">
+        <h2>Kalendář</h2>
+        <p class="small muted">Termíny všech vašich vozidel (i sdílených) v kalendáři telefonu nebo počítače: pravidelný
+            servis podle času, upomínky, konce platností (dálniční známka, pojištění…) a vrácení půjčeného vozidla.
+            Odhady podle kilometrů v kalendáři nejsou – ty jsou ve Výhledu. Kalendář se obnovuje sám (podle aplikace
+            jednou za několik hodin).</p>
+        {% if calendar_url %}
+        <div class="field">
+            <label for="f-calendar_url">Tajná adresa kalendáře</label>
+            <div class="input-with-button">
+                <input id="f-calendar_url" type="text" value="{{ calendar_url }}" readonly spellcheck="false" autocomplete="off">
+                <button class="btn" type="button" data-copy="f-calendar_url">Kopírovat</button>
+            </div>
+        </div>
+        <p class="small muted">Kdo adresu zná, vidí vaše termíny – nesdílejte ji. Při úniku vytvořte novou.</p>
+        <ul class="small plain-list">
+            <li><strong>iPhone / Mac</strong>: <a href="{{ calendar_url|replace('https://', 'webcal://')|replace('http://', 'webcal://') }}">Přidat do Kalendáře</a></li>
+            <li><strong>Google Kalendář</strong>: Další kalendáře → + → Z adresy URL → vložit adresu</li>
+            <li><strong>Outlook</strong>: Přidat kalendář → Přihlásit se k odběru z webu → vložit adresu</li>
+        </ul>
+        {% else %}
+        <p class="muted">Adresu kalendáře zatím nemáte.</p>
+        {% endif %}
+        <div class="form-actions" style="align-items: center">
+            <form method="post" action="/profile"{% if calendar_url %} data-confirm="Vytvořit novou adresu? Dosavadní adresa přestane fungovat a kalendář bude potřeba přidat znovu."{% endif %}>
+                {{ m.csrf() }}
+                <input type="hidden" name="action" value="calendar_generate">
+                <button class="btn {{ 'btn-primary' if not calendar_url }}" type="submit">{{ "Vytvořit novou adresu" if calendar_url else "Vytvořit adresu kalendáře" }}</button>
+            </form>
+            {% if calendar_url %}
+            <form method="post" action="/profile" data-confirm="Zrušit adresu kalendáře? Odebíraný kalendář přestane fungovat.">
+                {{ m.csrf() }}
+                <input type="hidden" name="action" value="calendar_revoke">
+                <button class="btn btn-danger btn-sm" type="submit">Zrušit adresu</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
     <div class="card" id="api-key">
         <h2>API klíč pro Timeline</h2>
         <p class="small muted">Aplikace Timeline si s tímto klíčem načítá tankování vašich vozidel (i sdílených)

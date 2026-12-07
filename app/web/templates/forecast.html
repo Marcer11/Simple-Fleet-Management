@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Výhled{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Výhled na 12 měsíců</h1>
+        <div class="sub">Odhad termínů a nákladů do {{ f.end|date }} podle dosavadní historie vozidel</div>
+    </div>
+    {% if vehicles|length > 1 %}
+    <form method="get" action="/forecast" class="inline-filter" data-autosubmit>
+        <label class="sr-only" for="f-vehicle">Vozidlo</label>
+        <select id="f-vehicle" name="vehicle_id">
+            <option value="">Všechna vozidla v provozu</option>
+            {% for v in vehicles %}<option value="{{ v.id }}"{% if v.id == vehicle_id %} selected{% endif %}>{{ v.short_name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-sm" type="submit">Zobrazit</button></noscript>
+    </form>
+    {% endif %}
+</div>
+
+{% if not f.vehicles %}
+<div class="card empty"><p>Žádné vozidlo v provozu.</p></div>
+{% else %}
+<div class="alert alert-info small">Všechna čísla jsou <strong>odhady</strong>: nájezd a palivo podle posledního roku
+    (jinak celé historie), servis podle intervalů a průměrné ceny posledních servisů stejného typu, obnova dálniční
+    známky, pojištění a dalších platností podle poslední ceny. Pevné termíny najdete v kalendáři
+    (Nastavení → Účet → Kalendář).</div>
+
+<div class="kpis">
+    <div class="kpi"><div class="label">Celkem za 12 měsíců</div><div class="value">{{ f.totals.total|czk(0) }}</div>
+        {% if f.unknown %}<div class="hint">+ {{ f.unknown }} {{ "termín" if f.unknown == 1 else ("termíny" if f.unknown < 5 else "termínů") }} bez známé ceny</div>{% endif %}</div>
+    <div class="kpi"><div class="label">Palivo</div><div class="value">{{ f.totals.fuel|czk(0) }}</div>
+        {% if f.totals.km %}<div class="hint">≈ {{ f.totals.km|km }}</div>{% endif %}</div>
+    <div class="kpi"><div class="label">Servis</div><div class="value">{{ f.totals.service|czk(0) }}</div></div>
+    <div class="kpi"><div class="label">Výdaje</div><div class="value">{{ f.totals.expense|czk(0) }}</div><div class="hint">známky, pojištění, pneumatiky…</div></div>
+</div>
+
+<div class="card viz-root">
+    <div class="card-head"><h2>Náklady po měsících (Kč)</h2></div>
+    <div class="chart-box"><canvas id="chart-forecast" role="img" aria-label="Odhad nákladů po měsících – palivo, servis a výdaje"></canvas></div>
+    <details style="margin-top: 10px" open>
+        <summary class="small">Tabulka po měsících</summary>
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Měsíc</th><th class="num">Km</th><th class="num">Palivo</th><th class="num">Servis</th><th class="num">Výdaje</th><th class="num">Celkem</th><th>Termíny</th></tr></thead>
+            <tbody>
+            {% for mo in f.months %}
+            <tr>
+                <td class="nowrap">{{ mo.label }}</td>
+                <td class="num nowrap">{{ mo.km|km if mo.km else "–" }}</td>
+                <td class="num nowrap">{{ mo.fuel|czk(0) }}</td>
+                <td class="num nowrap">{{ mo.service|czk(0) }}</td>
+                <td class="num nowrap">{{ mo.expense|czk(0) }}</td>
+                <td class="num nowrap"><strong>{{ mo.total|czk(0) }}</strong></td>
+                <td class="small">{% for i in mo["items"] %}{{ i.title }}{% if f.vehicles|length > 1 %} <span class="muted">({{ i.vehicle.short_name }})</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot><tr><th>Celkem</th><th class="num nowrap">{{ f.totals.km|km if f.totals.km else "–" }}</th><th class="num nowrap">{{ f.totals.fuel|czk(0) }}</th><th class="num nowrap">{{ f.totals.service|czk(0) }}</th><th class="num nowrap">{{ f.totals.expense|czk(0) }}</th><th class="num nowrap">{{ f.totals.total|czk(0) }}</th><th></th></tr></tfoot>
+        </table>
+        </div>
+    </details>
+</div>
+
+<div class="card">
+    <h2>Termíny</h2>
+    {% if f["items"] %}
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Kdy</th><th>Co</th>{% if f.vehicles|length > 1 %}<th>Vozidlo</th>{% endif %}<th>Podle čeho</th><th class="num">Odhad ceny</th></tr></thead>
+        <tbody>
+        {% for i in f["items"] %}
+        <tr>
+            <td class="nowrap">{% if i.overdue %}<span class="badge badge-danger">Po termínu</span>{% else %}{{ "≈ " if i.estimated }}{{ i.day|date }}{% endif %}</td>
+            <td>{% if i.url %}<a href="{{ i.url }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</td>
+            {% if f.vehicles|length > 1 %}<td class="nowrap">{{ m.color_dot(i.vehicle) }} <a href="/vehicles/{{ i.vehicle.id }}">{{ i.vehicle.short_name }}</a></td>{% endif %}
+            <td class="small muted">{{ i.basis }}</td>
+            <td class="num nowrap">{% if i.cost is not none %}{{ i.cost|czk(0) }}{% if i.cost_note %}<div class="small muted">{{ i.cost_note }}</div>{% endif %}{% else %}<span class="muted small">{{ i.cost_note or "–" }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}<div class="empty small">V příštích 12 měsících nic nečeká – nebo chybí servisní intervaly a upomínky.</div>{% endif %}
+</div>
+
+<div class="card">
+    <h2>Z čeho odhad vychází</h2>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Vozidlo</th><th class="num">Nájezd</th><th class="num">Palivo</th><th class="num">Palivo za 12 měs.</th><th class="num">Ostatní</th><th class="num">Celkem</th></tr></thead>
+        <tbody>
+        {% for row in f.vehicles %}
+        <tr>
+            <td class="nowrap">{{ m.color_dot(row.vehicle) }} <a href="/vehicles/{{ row.vehicle.id }}">{{ row.vehicle.short_name }}</a></td>
+            <td class="num nowrap">{% if row.km_per_month %}{{ row.km_per_month|km }}/měs.<div class="small muted">{{ row.source }}</div>{% elif row.vehicle.has_odometer %}<span class="muted small">málo záznamů</span>{% else %}–{% endif %}</td>
+            <td class="num nowrap">{% if row.fuel_per_km is not none %}{{ row.fuel_per_km|num(2) }} Kč/km{% elif row.fuel_per_month is not none %}{{ row.fuel_per_month|czk(0) }}/měs.{% else %}–{% endif %}</td>
+            <td class="num nowrap">{{ row.fuel|czk(0) }}</td>
+            <td class="num nowrap">{{ row.other|czk(0) }}</td>
+            <td class="num nowrap"><strong>{{ row.total|czk(0) }}</strong></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+<script type="application/json" id="chart-data">{{ f.chart|tojson }}</script>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if f.vehicles %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/static/charts.js?v=8"></script>
+<script>
+(function () {
+    const data = SfmCharts.readData();
+    if (data && window.Chart) SfmCharts.monthlyCosts("chart-forecast", data, "month");
+})();
+</script>
+{% endif %}
+{% endblock %}

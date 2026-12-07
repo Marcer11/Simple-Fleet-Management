@@ -11,8 +11,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from services import config
 from services.errors import NotFoundError, PermissionDeniedError
 from web.deps import LoginRequired, csrf_protect, render
+from services import attachment_service  # noqa: F401  (úklid souborů příloh při mazání záznamů)
 from web.routers import (
-    api, auth, dashboard, events, fuel, fuel_types, maintenance, places, stats, tires, vehicles,
+    api, attachments, auth, dashboard, events, fuel, fuel_types, maintenance, places, points, stats, tires, tools,
+    vehicles,
 )
 
 app = FastAPI(
@@ -83,6 +85,9 @@ app.include_router(events.router)
 app.include_router(tires.router)
 app.include_router(places.router)
 app.include_router(api.router)
+app.include_router(attachments.router)
+app.include_router(points.router)
+app.include_router(tools.router)
 
 
 # ----------------------------------------------------------------------

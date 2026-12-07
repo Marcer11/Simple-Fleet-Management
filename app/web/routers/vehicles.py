@@ -21,6 +21,8 @@ from web.deps import get_db, get_current_user, flash, render
 from web.forms import FormReader, iso
 from web.routers.stats import parse_period
 
+from web.common import attachment_context
+
 router = APIRouter(prefix="/vehicles")
 
 
@@ -193,7 +195,8 @@ async def vehicle_detail(request: Request, vehicle_id: int, tab: str = "", user=
         )
     elif tab == "detail":
         context.update(validities=ExpenseService(db).current_validities(vehicle.id),
-                       profile=stats.usage_profile(vehicle.id), owner=vehicle.owner, rentals=list(vehicle.rentals))
+                       profile=stats.usage_profile(vehicle.id), owner=vehicle.owner, rentals=list(vehicle.rentals),
+                       **attachment_context(request, db, vehicle, ROLE_LEVELS[role] >= ROLE_LEVELS[ROLE_EDITOR]))
     elif tab == "fuel":
         records = FuelRecordService(db).search(ids)
         context.update(records=records, breakdown=stats.fuel_breakdown(vehicle.id),

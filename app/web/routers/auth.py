@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
 from services import config
-from services import fleet_api, timeline
+from services import calendar_service, fleet_api, timeline
 from services.errors import ValidationError
 from services.user_service import UserService, normalize_email
 from web.deps import get_db, get_optional_user, get_current_user, login_user, logout_user, flash, render
@@ -105,10 +105,24 @@ async def register_post(request: Request, db=Depends(get_db)):
     return RedirectResponse("/vehicles/add", status_code=303)
 
 
+def _calendar_url(request, user):
+    if not user.calendar_token:
+        return None
+    from web.routers.tools import public_base_url
+    return f"{public_base_url(request)}/calendar/{user.calendar_token}.ics"
+
+
+def _profile(request, user, status_code=200, **extra):
+    extra.setdefault("values", {"name": user.name})
+    response = render(request, "auth/profile.html", status_code=status_code, timeline_enabled=timeline.is_enabled(),
+                      calendar_url=_calendar_url(request, user), **extra)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @router.get("/profile")
 async def profile(request: Request, user=Depends(get_current_user)):
-    return render(request, "auth/profile.html", values={"name": user.name},
-                  timeline_enabled=timeline.is_enabled())
+    return _profile(request, user)
 
 
 @router.post("/profile")
@@ -129,10 +143,15 @@ async def profile_post(request: Request, user=Depends(get_current_user), db=Depe
         elif form.raw.get("action") == "api_key_generate":
             # klíč se ukáže jen v této odpovědi (bez přesměrování, neukládá se do session)
             new_key = fleet_api.generate_key(db, user)
-            response = render(request, "auth/profile.html", values={"name": user.name},
-                              timeline_enabled=timeline.is_enabled(), new_api_key=new_key)
-            response.headers["Cache-Control"] = "no-store"
-            return response
+            return _profile(request, user, new_api_key=new_key)
+        elif form.raw.get("action") == "calendar_generate":
+            calendar_service.generate_token(db, user)
+            flash(request, "Adresa kalendáře byla vytvořena. Případná dřívější adresa přestala platit.")
+            return RedirectResponse("/profile#calendar", status_code=303)
+        elif form.raw.get("action") == "calendar_revoke":
+            calendar_service.revoke_token(db, user)
+            flash(request, "Adresa kalendáře byla zrušena.")
+            return RedirectResponse("/profile#calendar", status_code=303)
         elif form.raw.get("action") == "api_key_revoke":
             fleet_api.revoke_key(db, user)
             flash(request, "API klíč pro Timeline byl zrušen.")
@@ -140,6 +159,6 @@ async def profile_post(request: Request, user=Depends(get_current_user), db=Depe
             service.update_profile(user, form.raw.get("name"))
             flash(request, "Profil byl uložen.")
     except ValidationError as e:
-        return render(request, "auth/profile.html", status_code=400, error=str(e),
-                      values={"name": form.raw.get("name", user.name)}, timeline_enabled=timeline.is_enabled())
+        return _profile(request, user, status_code=400, error=str(e),
+                        values={"name": form.raw.get("name", user.name)})
     return RedirectResponse("/profile", status_code=303)

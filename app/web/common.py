@@ -38,8 +38,18 @@ def render_record(request, db, user, record, view):
     from web.deps import render
     vehicle = check_record_access(db, user, record)
     role = VehicleService(db).get_role(vehicle, user)
-    return render(request, "record_detail.html", view=view,
-                  can_edit=ROLE_LEVELS.get(role, 0) >= ROLE_LEVELS[ROLE_EDITOR])
+    can_edit = ROLE_LEVELS.get(role, 0) >= ROLE_LEVELS[ROLE_EDITOR]
+    return render(request, "record_detail.html", view=view, can_edit=can_edit,
+                  **attachment_context(request, db, record, can_edit))
+
+
+def attachment_context(request, db, parent, can_edit):
+    """Proměnné pro kartu příloh (_attachments.html)."""
+    from services import attachment_service
+    back = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return {"attachments": attachment_service.list_for(db, parent),
+            "attach_type": attachment_service.parent_type_of(parent), "attach_id": parent.id,
+            "attach_edit": can_edit, "attach_back": back}
 
 
 def flash_vehicle_alerts(request, db, vehicle):

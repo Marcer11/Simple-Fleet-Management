@@ -11,13 +11,14 @@
     <a class="btn btn-primary" href="/vehicles/add">Přidat vozidlo</a>
 </div>
 {% else %}
-<form method="post" class="card">
+<form method="post" class="card"{% if with_attachments %} enctype="multipart/form-data"{% endif %}>
     {{ m.csrf() }}
     <div class="form-grid">
         {{ m.vehicle_select(vehicles) }}
         {% block fields %}{% endblock %}
     </div>
     {% block extra %}{% endblock %}
+    {% if with_attachments %}<div class="form-grid">{{ m.attachments_field() }}</div>{% endif %}
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Uložit</button>
         <a class="btn" href="{{ '/vehicles/%d'|format(record.vehicle_id) if record else back_url }}">Zrušit</a>

@@ -1,0 +1,61 @@
+{# Karta příloh. Vstup: attachments, attach_type, attach_id, attach_edit (smí přidávat / mazat), attach_back (návrat) #}
+{% import "_macros.html" as m with context %}
+<div class="card" id="attachments">
+    <div class="card-head">
+        <h2>Přílohy{% if attachments %} <span class="muted small">({{ attachments|length }})</span>{% endif %}</h2>
+    </div>
+    {% if attachments %}
+    <ul class="attachment-grid">
+        {% for a in attachments %}
+        <li class="attachment">
+            <a class="attachment-preview" href="/attachments/{{ a.id }}" target="_blank" rel="noopener" title="Otevřít {{ a.filename }}">
+                {% if a.has_thumb %}<img src="/attachments/{{ a.id }}/thumb" alt="{{ a.description or a.filename }}" loading="lazy">
+                {% else %}<span class="attachment-file">{{ "PDF" if a.is_pdf else "Soubor" }}</span>{% endif %}
+            </a>
+            <div class="attachment-meta">
+                <a href="/attachments/{{ a.id }}" target="_blank" rel="noopener" class="attachment-name">{{ a.description or a.filename }}</a>
+                <div class="small muted">{% if a.description %}{{ a.filename }} · {% endif %}{{ a.size_text }} · {{ a.created_at|date }}</div>
+                <div class="attachment-actions small">
+                    <a href="/attachments/{{ a.id }}?download=1">Stáhnout</a>
+                    {% if attach_edit %}
+                    <details class="inline-details">
+                        <summary>Upravit</summary>
+                        <form method="post" action="/attachments/{{ a.id }}/edit" class="inline-form">
+                            {{ m.csrf() }}<input type="hidden" name="back" value="{{ attach_back }}">
+                            <input type="text" name="description" maxlength="200" value="{{ a.description or '' }}" aria-label="Popis přílohy" placeholder="Popis">
+                            <button class="btn btn-sm" type="submit">Uložit</button>
+                        </form>
+                        <form method="post" action="/attachments/{{ a.id }}/delete" data-confirm="Smazat přílohu {{ a.filename }}?" class="inline-form">
+                            {{ m.csrf() }}<input type="hidden" name="back" value="{{ attach_back }}">
+                            <button class="btn btn-danger btn-sm" type="submit">Smazat</button>
+                        </form>
+                    </details>
+                    {% endif %}
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% elif not attach_edit %}
+    <p class="muted small">Žádné přílohy.</p>
+    {% endif %}
+    {% if attach_edit %}
+    <form method="post" action="/attachments/upload" enctype="multipart/form-data" class="attachment-upload">
+        {{ m.csrf() }}
+        <input type="hidden" name="parent_type" value="{{ attach_type }}">
+        <input type="hidden" name="parent_id" value="{{ attach_id }}">
+        <input type="hidden" name="back" value="{{ attach_back }}">
+        <div class="form-grid">
+            <div class="field">
+                <label for="f-upload-{{ attach_type }}">{{ "Přidat přílohu" if attachments else "Fotky nebo PDF" }}</label>
+                <input id="f-upload-{{ attach_type }}" name="attachments" type="file" multiple required accept="image/jpeg,image/png,image/webp,application/pdf">
+            </div>
+            <div class="field">
+                <label for="f-upload-desc-{{ attach_type }}">Popis</label>
+                <input id="f-upload-desc-{{ attach_type }}" name="description" type="text" maxlength="200">
+            </div>
+        </div>
+        <div class="form-actions"><button class="btn btn-sm" type="submit">{{ m.icon("plus") }} Nahrát</button></div>
+    </form>
+    {% endif %}
+</div>

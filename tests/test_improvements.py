@@ -167,6 +167,11 @@ def test_points_page_and_fine_expense(app, db):
 
     page = client.get("/points").text
     assert "3 / 12" in page and "Rychlost v obci" in page
+    assert 'href="/points/add"' in page and "<form" not in page.split("<main", 1)[-1]  # přehled jen pro čtení
+    assert 'name="kind"' in client.get("/points/add").text
+    assert 'value="deduct" selected' in client.get("/points/add?training=1").text
+    assert "Rychlost v obci" in client.get(f"/points/{entry.id}/edit").text
+    assert 'name="points_max"' in client.get("/point-rules").text
     # ruční zápis a odečet za školení
     r = post(client, "/points/add", {"kind": "add", "points": "2", "record_date": date.today().isoformat(),
                                      "description": "Telefon"})
@@ -176,7 +181,7 @@ def test_points_page_and_fine_expense(app, db):
     assert r.status_code == 303
     assert "1 / 12" in client.get("/points").text
     # pravidla jdou změnit (např. po změně zákona)
-    assert post(client, "/points/rules", {"points_max": "10", "points_deduct_months": "12",
+    assert post(client, "/point-rules", {"points_max": "10", "points_deduct_months": "12",
                                           "points_deduct_amount": "3", "points_training": "3"}).status_code == 303
     assert "1 / 10" in client.get("/points").text
     db.expire_all()

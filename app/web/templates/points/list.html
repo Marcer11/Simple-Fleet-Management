@@ -7,7 +7,11 @@
 <div class="page-head">
     <div>
         <h1>Bodové konto</h1>
-        <div class="sub">Jen vaše body – ostatní uživatelé je nevidí</div>
+        <div class="sub">Jen vaše body – ostatní uživatelé je nevidí · pravidla odečtu najdete v <a href="/point-rules">Nastavení</a></div>
+    </div>
+    <div class="actions">
+        {% if s.training_possible %}<a class="btn" href="/points/add?training=1">Školení bezpečné jízdy</a>{% endif %}
+        <a class="btn btn-primary" href="/points/add">{{ m.icon("plus") }} Záznam</a>
     </div>
 </div>
 
@@ -27,8 +31,7 @@
 {% endif %}
 
 <div class="card">
-    <div class="card-head"><h2>Historie</h2>
-        {% if s.training_possible %}<a class="btn btn-sm" href="/points?training=1#entry-form">Zapsat školení bezpečné jízdy</a>{% endif %}</div>
+    <h2>Historie</h2>
     {% if s.rows %}
     <div class="table-wrap">
     <table>
@@ -43,71 +46,12 @@
                 {% if row.entry and row.entry.note %}<div class="small muted">{{ row.entry.note }}</div>{% endif %}</td>
             <td class="num nowrap">{{ "%+d"|format(row.points) }}</td>
             <td class="num"><strong>{{ row.balance }}</strong></td>
-            <td class="actions-cell">{% if row.entry %}<a class="btn btn-sm" href="/points/{{ row.entry.id }}/edit#entry-form">Upravit</a>{% endif %}</td>
+            <td class="actions-cell">{% if row.entry %}<a class="btn btn-sm" href="/points/{{ row.entry.id }}/edit">Upravit</a>{% endif %}</td>
         </tr>
         {% endfor %}
         </tbody>
     </table>
     </div>
-    {% else %}<div class="empty small">Zatím žádné body. Body můžete zapsat i rovnou u výdaje „Pokuta“.</div>{% endif %}
-</div>
-
-<div class="grid grid-2">
-<div class="card" id="entry-form">
-    <h2>{{ "Upravit záznam" if entry else "Nový záznam" }}</h2>
-    <form method="post" action="{{ '/points/%d/edit'|format(entry.id) if entry else '/points/add' }}">
-        {{ m.csrf() }}
-        <div class="form-grid">
-            {{ m.select("kind", "Druh", kinds.items(), required=true) }}
-            {{ m.field("points", "Počet bodů", "number", required=true, min=1, max=50, step=1, inputmode="numeric") }}
-            {{ m.field("record_date", "Datum zápisu (právní moci)", "date", required=true) }}
-            {{ m.field("offense_date", "Datum přestupku", "date") }}
-            {{ m.field("description", "Popis", maxlength=200, list="point-descriptions", wide=true) }}
-            <datalist id="point-descriptions"><option value="{{ training_text }}"><option value="Překročení rychlosti"><option value="Telefonování za jízdy"><option value="Jízda na červenou"><option value="Nezastavení na STOP"></datalist>
-            {% if fines %}
-            <div class="field field-wide">
-                <label for="f-expense_id">Pokuta (výdaj)</label>
-                <select id="f-expense_id" name="expense_id">
-                    <option value="">– bez propojení –</option>
-                    {% for e in fines %}<option value="{{ e.id }}"{% if m.val('expense_id') == e.id|string %} selected{% endif %}>{{ e.expense_date|date }} · {{ e.vehicle.short_name }} · {{ e.price_local|czk(0) }}{% if e.description %} · {{ e.description }}{% endif %}</option>{% endfor %}
-                </select>
-            </div>
-            {% endif %}
-            {{ m.textarea("note", "Poznámka") }}
-        </div>
-        <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Uložit</button>
-            {% if entry %}<a class="btn" href="/points">Zrušit</a>{% endif %}
-        </div>
-    </form>
-    {% if entry %}
-    <details class="danger-zone">
-        <summary>Smazání záznamu</summary>
-        {{ m.delete_button("/points/%d/delete"|format(entry.id), "Smazat tento záznam bodového konta?", "Smazat záznam") }}
-    </details>
-    {% endif %}
-</div>
-
-<div class="card">
-    <h2>Pravidla</h2>
-    <p class="small muted">Výchozí hodnoty podle zákona o silničním provozu. Pokud se zákon změní, upravte je –
-        historie konta se přepočítá.</p>
-    <form method="post" action="/points/rules">
-        {{ m.csrf() }}
-        <div class="form-grid">
-            {% for name, label, low, high in (("points_max", "Hranice bodů (zákaz řízení)", 1, 100),
-                                              ("points_deduct_months", "Automatický odečet po (měsících bez bodů)", 0, 120),
-                                              ("points_deduct_amount", "Automatický odečet (bodů)", 0, 50),
-                                              ("points_training", "Odečet za školení bezpečné jízdy (bodů)", 0, 50)) %}
-            <div class="field">
-                <label for="f-{{ name }}">{{ label }} <span class="req">*</span></label>
-                <input id="f-{{ name }}" name="{{ name }}" type="number" required min="{{ low }}" max="{{ high }}" step="1" value="{{ rules_values.get(name, '') }}">
-            </div>
-            {% endfor %}
-        </div>
-        <div class="form-actions"><button class="btn" type="submit">Uložit pravidla</button>
-            {% if not r.is_default %}<span class="small muted">vlastní pravidla (výchozí: 12 bodů, po 12 měsících −4, školení −4)</span>{% endif %}</div>
-    </form>
-</div>
+    {% else %}<div class="empty">Zatím žádné body. Body můžete zapsat i rovnou u výdaje „Pokuta“.</div>{% endif %}
 </div>
 {% endblock %}

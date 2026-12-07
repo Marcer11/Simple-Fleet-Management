@@ -87,6 +87,7 @@ app.include_router(places.router)
 app.include_router(api.router)
 app.include_router(attachments.router)
 app.include_router(points.router)
+app.include_router(points.rules_router)
 app.include_router(tools.router)
 
 

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% set heading = "Upravit záznam bodového konta" if entry else "Nový záznam bodového konta" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ heading }}</h1></div>
+
+<form method="post" class="card">
+    {{ m.csrf() }}
+    <div class="form-grid">
+        {{ m.select("kind", "Druh", kinds.items(), required=true) }}
+        {{ m.field("points", "Počet bodů", "number", required=true, min=1, max=50, step=1, inputmode="numeric") }}
+        {{ m.field("record_date", "Datum zápisu (právní moci)", "date", required=true) }}
+        {{ m.field("offense_date", "Datum přestupku", "date") }}
+        {{ m.field("description", "Popis", maxlength=200, list="point-descriptions", wide=true) }}
+        <datalist id="point-descriptions"><option value="{{ training_text }}"><option value="Překročení rychlosti"><option value="Telefonování za jízdy"><option value="Jízda na červenou"><option value="Nezastavení na STOP"></datalist>
+        {% if fines %}
+        <div class="field field-wide">
+            <label for="f-expense_id">Pokuta (výdaj)</label>
+            <select id="f-expense_id" name="expense_id">
+                <option value="">– bez propojení –</option>
+                {% for e in fines %}<option value="{{ e.id }}"{% if m.val('expense_id') == e.id|string %} selected{% endif %}>{{ e.expense_date|date }} · {{ e.vehicle.short_name }} · {{ e.price_local|czk(0) }}{% if e.description %} · {{ e.description }}{% endif %}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {{ m.textarea("note", "Poznámka") }}
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Uložit</button>
+        <a class="btn" href="/points">Zrušit</a>
+    </div>
+</form>
+{% if entry %}
+<div class="card">
+    <div class="card-head">
+        <span></span>
+        {{ m.delete_button("/points/%d/delete"|format(entry.id), "Opravdu smazat?", "Smazat", small=false) }}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

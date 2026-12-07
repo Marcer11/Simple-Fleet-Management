@@ -37,28 +37,32 @@ def _values(entry):
             "expense_id": str(entry.expense_id or "")}
 
 
-def _page(request, db, user, values=None, entry=None, status_code=200, error=None, rules_values=None):
-    service = PointsService(db)
+def _form(request, db, user, values, entry=None, status_code=200, error=None):
     ids = VehicleService(db).get_accessible_ids(user)
+    return render(request, "points/form.html", status_code=status_code, error=error, entry=entry, kinds=KINDS,
+                  fines=PointsService(db).fine_expenses(user, ids), values=values, training_text=TRAINING_TEXT)
+
+
+def _rules_page(request, user, rules_values=None, status_code=200, error=None):
     rules = rules_for(user)
-    summary = service.summary(user)
-    return render(request, "points/list.html", status_code=status_code, error=error, summary=summary,
-                  entry=entry, kinds=KINDS, fines=service.fine_expenses(user, ids),
-                  values=values or {"kind": "add", "record_date": date.today().isoformat()},
+    return render(request, "points/rules.html", status_code=status_code, error=error, rules=rules,
                   rules_values=rules_values or {"points_max": rules.max_points,
                                                 "points_deduct_months": rules.deduct_months,
                                                 "points_deduct_amount": rules.deduct_points,
-                                                "points_training": rules.training_points},
-                  training_text=TRAINING_TEXT)
+                                                "points_training": rules.training_points})
 
 
 @router.get("")
-async def points_page(request: Request, training: int = 0, user=Depends(get_current_user), db=Depends(get_db)):
-    values = None
+async def points_page(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    return render(request, "points/list.html", summary=PointsService(db).summary(user))
+
+
+@router.get("/add")
+async def add_form(request: Request, training: int = 0, user=Depends(get_current_user), db=Depends(get_db)):
+    values = {"kind": "add", "record_date": date.today().isoformat()}
     if training:  # předvyplněný odečet za školení bezpečné jízdy
-        values = {"kind": "deduct", "points": str(rules_for(user).training_points),
-                  "record_date": date.today().isoformat(), "description": TRAINING_TEXT}
-    return _page(request, db, user, values=values)
+        values.update(kind="deduct", points=str(rules_for(user).training_points), description=TRAINING_TEXT)
+    return _form(request, db, user, values)
 
 
 @router.post("/add")
@@ -68,7 +72,7 @@ async def add(request: Request, user=Depends(get_current_user), db=Depends(get_d
         PointsService(db).create(user, _read(form), VehicleService(db).get_accessible_ids(user))
     except ValidationError as e:
         db.rollback()
-        return _page(request, db, user, values=form.values, status_code=400, error=str(e))
+        return _form(request, db, user, form.values, status_code=400, error=str(e))
     flash(request, "Záznam bodového konta byl uložen.")
     return RedirectResponse("/points", status_code=303)
 
@@ -76,7 +80,7 @@ async def add(request: Request, user=Depends(get_current_user), db=Depends(get_d
 @router.get("/{entry_id:int}/edit")
 async def edit_form(request: Request, entry_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     entry = PointsService(db).get(user, entry_id)
-    return _page(request, db, user, values=_values(entry), entry=entry)
+    return _form(request, db, user, _values(entry), entry=entry)
 
 
 @router.post("/{entry_id:int}/edit")
@@ -88,7 +92,7 @@ async def edit(request: Request, entry_id: int, user=Depends(get_current_user), 
         service.update(user, entry, _read(form), VehicleService(db).get_accessible_ids(user))
     except ValidationError as e:
         db.rollback()
-        return _page(request, db, user, values=form.values, entry=entry, status_code=400, error=str(e))
+        return _form(request, db, user, form.values, entry=entry, status_code=400, error=str(e))
     flash(request, "Záznam bodového konta byl upraven.")
     return RedirectResponse("/points", status_code=303)
 
@@ -101,7 +105,16 @@ async def delete(request: Request, entry_id: int, user=Depends(get_current_user)
     return RedirectResponse("/points", status_code=303)
 
 
-@router.post("/rules")
+# Pravidla odečtu - v Nastavení
+rules_router = APIRouter(prefix="/point-rules")
+
+
+@rules_router.get("")
+async def rules_page(request: Request, user=Depends(get_current_user)):
+    return _rules_page(request, user)
+
+
+@rules_router.post("")
 async def save_rules(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     form = FormReader(await request.form())
     data = {key: form.int(key, label) for key, label in (
@@ -112,6 +125,6 @@ async def save_rules(request: Request, user=Depends(get_current_user), db=Depend
         PointsService(db).save_rules(user, data)
     except ValidationError as e:
         db.rollback()
-        return _page(request, db, user, status_code=400, error=str(e), rules_values=form.values)
+        return _rules_page(request, user, rules_values=form.values, status_code=400, error=str(e))
     flash(request, "Pravidla bodového konta byla uložena.")
-    return RedirectResponse("/points", status_code=303)
+    return RedirectResponse("/point-rules", status_code=303)

@@ -29,7 +29,7 @@
     ("/forecast", "Výhled"),
     ("/points", "Body"),
 ] %}
-{% set in_settings = path.startswith("/profile") or path.startswith("/fuel-types") or path.startswith("/service-intervals") or path.startswith("/data-check") %}
+{% set in_settings = path.startswith("/profile") or path.startswith("/fuel-types") or path.startswith("/service-intervals") or path.startswith("/data-check") or path.startswith("/point-rules") %}
 <header class="topbar">
     <div class="topbar-inner">
         <a class="brand" href="/"><img src="/static/icons/icon.svg" alt="">Fleet Manager</a>

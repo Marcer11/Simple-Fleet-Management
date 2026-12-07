@@ -334,7 +334,7 @@
     </div>
 </div>
 <nav class="subnav" aria-label="Nastavení">
-    {% for href, key, text in (("/profile", "account", "Účet"), ("/fuel-types", "fuels", "Paliva"), ("/service-intervals", "intervals", "Servisní intervaly"), ("/data-check", "check", "Kontrola dat")) %}
+    {% for href, key, text in (("/profile", "account", "Účet"), ("/fuel-types", "fuels", "Paliva"), ("/service-intervals", "intervals", "Servisní intervaly"), ("/point-rules", "points", "Bodové konto"), ("/data-check", "check", "Kontrola dat")) %}
     <a href="{{ href }}"{% if key == active %} class="active" aria-current="page"{% endif %}>{{ text }}</a>
     {% endfor %}
 </nav>

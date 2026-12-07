@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Bodové konto – pravidla{% endblock %}
+{% block content %}
+{{ m.settings_head("points") }}
+
+<form method="post" class="card">
+    {{ m.csrf() }}
+    <div class="card-head">
+        <h2>Pravidla bodového konta</h2>
+        {% if not rules.is_default %}<span class="small muted">vlastní pravidla</span>{% endif %}
+    </div>
+    <p class="small muted">Výchozí hodnoty podle zákona o silničním provozu: hranice 12 bodů, po 12 měsících bez nových
+        bodů odečet 4 bodů, za školení bezpečné jízdy odečet 4 bodů. Pokud se zákon změní, upravte je – historie
+        <a href="/points">bodového konta</a> se přepočítá.</p>
+    <div class="form-grid">
+        {% for name, label, low, high in (("points_max", "Hranice bodů (zákaz řízení)", 1, 100),
+                                          ("points_deduct_months", "Odečet po měsících bez bodů", 0, 120),
+                                          ("points_deduct_amount", "Automatický odečet bodů", 0, 50),
+                                          ("points_training", "Odečet bodů za školení", 0, 50)) %}
+        <div class="field">
+            <label for="f-{{ name }}">{{ label }} <span class="req">*</span></label>
+            <input id="f-{{ name }}" name="{{ name }}" type="number" required min="{{ low }}" max="{{ high }}" step="1" inputmode="numeric" value="{{ rules_values.get(name, '') }}">
+        </div>
+        {% endfor %}
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Uložit</button>
+    </div>
+</form>
+{% endblock %}

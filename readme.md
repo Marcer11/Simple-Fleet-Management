@@ -24,7 +24,7 @@ upomínky a výdaje. Vznikla jako projekt kurzu Python (Robodream).
 - **hlavní menu**: Přehled, Vozidla, Pneumatiky (entity s vlastním detailem), Tankování, Servis, Výdaje
   (činnosti s nimi), Místa, Statistiky, Výhled a Body (bodové konto); lupa vpravo otevře **hledání**,
   ozubené kolo **Nastavení** se záložkami Účet (jméno, heslo, kalendář, klíče pro Timeline), Paliva,
-  Servisní intervaly a Kontrola dat
+  Servisní intervaly, Bodové konto (pravidla odečtu) a Kontrola dat
 - **výchozí obrazovka (Přehled)**: tlačítko „+ Nový záznam“ s nabídkou (tankování, servis, výdaj, poznámka,
   přezutí, kontrola dezénu, upomínka), upozornění a pod nimi časová osa všech vozidel; filtr časové osy je
   skrytý a zobrazí se po kliknutí na „Filtr“
@@ -310,9 +310,10 @@ Smazání vozidla je schované dole ve formuláři úprav.
   datum přestupku, popis, propojení s pokutou) a ruční odečet (např. **školení bezpečné jízdy**)
 - body jde zadat rovnou u výdaje **Pokuta** (pole „Body do mého bodového konta“) – zapíšou se tomu, kdo
   výdaj ukládá; 0 zápis u pokuty zruší; smazáním výdaje body nezmizí
-- stav konta, historie s průběžným stavem, datum dalšího **automatického odečtu** a možnost školení
-  (jednou za kalendářní rok, nejvýše 10 bodů, žádný zápis za 6 bodů)
-- **pravidla jsou měnitelná** (pro případ změny zákona): hranice bodů (12), automatický odečet po N měsících
+- přehled jen pro čtení (stav konta, historie s průběžným stavem, datum dalšího **automatického odečtu** a možnost školení
+  (jednou za kalendářní rok, nejvýše 10 bodů, žádný zápis za 6 bodů)); záznam se přidává tlačítkem
+  „+ Záznam“, úprava a smazání přes „Upravit“ v historii
+- **pravidla jsou měnitelná** v **Nastavení → Bodové konto** (`/point-rules`) (pro případ změny zákona): hranice bodů (12), automatický odečet po N měsících
   od posledního zápisu bodů (12) o D bodů (4, opakovaně, dokud body zbývají) a odečet za školení (4)
 
 ### Instalace jako aplikace (PWA)

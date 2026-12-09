@@ -984,6 +984,22 @@
         sync();
     });
 
+    // Zaškrtávátko „vybrat vše“ v hlavičce tabulky (data-check-all = název zaškrtávátek v řádcích)
+    document.querySelectorAll("[data-check-all]").forEach(function (all) {
+        const form = all.closest("form") || document;
+        const boxes = function () {
+            return form.querySelectorAll('input[type="checkbox"][name="' + all.dataset.checkAll + '"]');
+        };
+        all.addEventListener("change", function () {
+            boxes().forEach(function (b) { b.checked = all.checked; });
+        });
+        form.addEventListener("change", function (e) {
+            if (e.target === all) return;
+            const list = Array.prototype.slice.call(boxes());
+            all.checked = list.length > 0 && list.every(function (b) { return b.checked; });
+        });
+    });
+
     // PWA - registrace service workeru
     if ("serviceWorker" in navigator && window.isSecureContext) {
         window.addEventListener("load", function () {

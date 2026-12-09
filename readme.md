@@ -284,6 +284,11 @@ Smazání vozidla je schované dole ve formuláři úprav.
   nevrácené půjčení (60 dní), chybějící tankování (úsek víc než 3× delší než obvykle), poslední tankování
   ne do plna, pneumatiky na vozidle mimo provoz a vozidlo v provozu přes půl roku bez záznamu
 - jedna chyba tachometru se hlásí jednou (další kontroly počítají s nejvyšším dosavadním stavem)
+- **„Není chyba“**: hlášení, které je v pořádku (drahé tankování v cizině, servisní historie od předchozího
+  majitele před nákupem…), jde skrýt – jednotlivě nebo zaškrtnutím více najednou; příště se nezobrazí.
+  Skrytí platí pro vozidlo (vidí ho všichni, se kterými je sdílené) a smí ho udělat jen kdo do vozidla
+  zapisuje; záložka „Není chyba“ ukazuje skrytá hlášení (kdo a kdy) a tlačítko „Zobrazit znovu“.
+  Hlášení se objeví znovu, když se změní datum záznamu (klíč = druh hlášení, záznam a datum)
 
 ### Hledání (`/search`)
 - lupa v horní liště: vozidla (značka, model, SPZ i bez mezer, VIN, poznámka, od koho), tankování (pumpa,

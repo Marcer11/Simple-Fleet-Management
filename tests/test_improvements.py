@@ -6,7 +6,8 @@ from datetime import date, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from models import Attachment, Expense, FuelRecord, PointEntry, ServiceRecord, User, Vehicle
+from models import Attachment, DataCheckDismissal, Expense, FuelRecord, PointEntry, ServiceRecord, User, Vehicle
+from services.data_check import check_vehicles
 from services import config
 from services.points_service import PointRules, compute
 from test_tires import add_tire
@@ -310,6 +311,29 @@ def test_data_check(app, db):
     assert "Kontrola dat" in page and 'aria-current="page">Kontrola dat' in page
     other = register(app, "check2@example.com")
     assert "Kodiaq" not in other.get("/data-check").text
+    # cizí uživatel nemůže hlášení skrýt
+    future_token = next(i.token for i in check_vehicles(db, [db.get(Vehicle, car)])
+                        if i.category == "Záznam v budoucnosti")
+    assert post(other, "/data-check/dismiss", {"only": future_token}).status_code == 303
+    assert db.query(DataCheckDismissal).count() == 0
+
+    # „Není chyba“ - hlášení zmizí, je v záložce skrytých a jde vrátit
+    assert f'value="{future_token}"' in page
+    assert post(client, "/data-check/dismiss", {"only": future_token}).status_code == 303
+    page = client.get("/data-check").text
+    assert "Záznam v budoucnosti" not in page and "Tachometr jde pozpátku" in page and "Není chyba (1)" in page
+    assert "Záznam v budoucnosti" in client.get("/data-check?show=hidden").text
+    assert post(client, "/data-check/restore", {"only": future_token}).status_code == 303
+    assert "Záznam v budoucnosti" in client.get("/data-check").text
+    # hromadně (zaškrtávátka) a znovu bez duplicity
+    tokens = [i.token for i in check_vehicles(db, [db.get(Vehicle, car)])]
+    assert post(client, "/data-check/dismiss", {"issue": tokens}).status_code == 303
+    assert post(client, "/data-check/dismiss", {"issue": tokens}).status_code == 303
+    assert db.query(DataCheckDismissal).count() == len(tokens)
+    assert "Žádné nesrovnalosti" in client.get("/data-check").text
+    # smazáním vozidla zmizí i označení
+    assert post(client, f"/vehicles/{car}/delete", {}).status_code == 303
+    assert db.query(DataCheckDismissal).count() == 0
 
 
 def test_search(app, db):

@@ -715,3 +715,7 @@ input[type="file"] { max-width: 100%; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .inline-filter select { max-width: 100%; }
 tr.muted td { color: var(--muted); }
+
+/* Kontrola dat - sloupec se zaškrtávátky */
+.check-cell { width: 1%; padding-right: 0; }
+.check-cell input { width: 18px; height: 18px; margin: 0; vertical-align: middle; }

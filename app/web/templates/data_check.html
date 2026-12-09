@@ -12,30 +12,76 @@
     <p class="small muted">Tachometr jdoucí pozpátku, velké skoky tachometru, podezřelá spotřeba nebo cena paliva
         (překlep v množství či ceně), duplicitní tankování, záznamy v budoucnosti nebo mimo dobu vlastnictví,
         nevyzvednutý servis, nevrácené půjčení, pneumatiky na vozidle mimo provoz a vozidla dlouho bez záznamu.
-        Kliknutím otevřete záznam a opravte ho.</p>
+        Kliknutím otevřete záznam a opravte ho. Pokud je záznam v pořádku (např. drahé tankování v cizině nebo
+        servisní historie od předchozího majitele), označte ho „Není chyba“ a příště se už nezobrazí.</p>
+
+    <div class="tabs">
+        <a href="/data-check" class="{% if not show_hidden %}active{% endif %}">Ke kontrole ({{ issues|length }})</a>
+        <a href="/data-check?show=hidden" class="{% if show_hidden %}active{% endif %}">Není chyba ({{ hidden|length }})</a>
+    </div>
+
+    {% if not show_hidden %}
     {% if issues %}
     <p>
         {% if counts.danger %}<span class="badge badge-danger">{{ counts.danger }}× chyba</span>{% endif %}
         {% if counts.warning %}<span class="badge badge-warning">{{ counts.warning }}× ke kontrole</span>{% endif %}
         {% if counts.muted %}<span class="badge">{{ counts.muted }}× upozornění</span>{% endif %}
     </p>
+    {% set can_dismiss = issues|selectattr("vehicle.id", "in", editable_ids)|list %}
+    <form method="post" action="/data-check/dismiss">
+    {{ m.csrf() }}
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Co</th><th>Vozidlo</th><th>Podrobnosti</th><th class="num">Datum</th></tr></thead>
+        <thead><tr>
+            {% if can_dismiss %}<th class="check-cell"><input type="checkbox" data-check-all="issue" aria-label="Vybrat vše"></th>{% endif %}
+            <th>Co</th><th>Vozidlo</th><th>Podrobnosti</th><th class="num">Datum</th>{% if can_dismiss %}<th></th>{% endif %}</tr></thead>
         <tbody>
         {% for i in issues %}
+        {% set editable = i.vehicle.id in editable_ids %}
         <tr>
+            {% if can_dismiss %}<td class="check-cell">{% if editable %}<input type="checkbox" name="issue" value="{{ i.token }}" aria-label="Vybrat">{% endif %}</td>{% endif %}
             <td class="nowrap"><span class="badge{% if i.level != 'muted' %} badge-{{ i.level }}{% endif %}">{{ i.category }}</span></td>
             <td class="nowrap">{{ m.color_dot(i.vehicle) }} <a href="/vehicles/{{ i.vehicle.id }}">{{ i.vehicle.short_name }}</a></td>
             <td>{% if i.url %}<a href="{{ i.url }}">{{ i.text }}</a>{% else %}{{ i.text }}{% endif %}</td>
             <td class="num nowrap">{{ i.day|date if i.day }}</td>
+            {% if can_dismiss %}<td class="actions-cell">{% if editable %}<button class="btn btn-sm" type="submit" name="only" value="{{ i.token }}" title="Záznam je v pořádku – příště už nezobrazovat">Není chyba</button>{% endif %}</td>{% endif %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if can_dismiss|length > 1 %}
+    <div class="form-actions"><button class="btn" type="submit">Vybrané nejsou chyba</button></div>
+    {% endif %}
+    </form>
+    {% else %}
+    <div class="empty"><p>Žádné nesrovnalosti – data vypadají v pořádku.</p></div>
+    {% endif %}
+
+    {% else %}
+    {% if hidden %}
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Co</th><th>Vozidlo</th><th>Podrobnosti</th><th class="num">Datum</th><th>Označil</th><th></th></tr></thead>
+        <tbody>
+        {% for i, d in hidden %}
+        <tr>
+            <td class="nowrap"><span class="badge">{{ i.category }}</span></td>
+            <td class="nowrap">{{ m.color_dot(i.vehicle) }} <a href="/vehicles/{{ i.vehicle.id }}">{{ i.vehicle.short_name }}</a></td>
+            <td>{% if i.url %}<a href="{{ i.url }}">{{ i.text }}</a>{% else %}{{ i.text }}{% endif %}</td>
+            <td class="num nowrap">{{ i.day|date if i.day }}</td>
+            <td class="small muted nowrap">{{ d.user.name if d.user else "" }}<br>{{ d.created_at|date }}</td>
+            <td class="actions-cell">{% if i.vehicle.id in editable_ids %}
+                <form method="post" action="/data-check/restore">{{ m.csrf() }}<button class="btn btn-sm" type="submit" name="only" value="{{ i.token }}">Zobrazit znovu</button></form>
+                {% endif %}</td>
         </tr>
         {% endfor %}
         </tbody>
     </table>
     </div>
     {% else %}
-    <div class="empty"><p>Žádné nesrovnalosti – data vypadají v pořádku.</p></div>
+    <div class="empty"><p>Žádná hlášení označená jako „není chyba“.</p></div>
+    {% endif %}
     {% endif %}
 </div>
 {% endblock %}

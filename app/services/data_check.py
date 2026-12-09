@@ -11,7 +11,7 @@ from decimal import Decimal
 from statistics import median
 
 from models import (
-    Expense, FuelRecord, ServiceRecord, TireMount, TireSwap, TireTreadCheck, VehicleNote, VehicleRental,
+    DataCheckDismissal, Expense, FuelRecord, ServiceRecord, TireMount, TireSwap, TireTreadCheck, VehicleNote, VehicleRental,
 )
 from services.fuel_record_service import compute_consumption_segments
 from services.maintenance_service import odometer_readings
@@ -41,6 +41,15 @@ class Issue:
     text: str
     day: date = None
     url: str = None
+
+    @property
+    def key(self):
+        """Stálý klíč hlášení (bez textu - ten obsahuje průměry, které se mění s dalšími záznamy)."""
+        return f"{self.category}|{self.url or ''}|{self.day.isoformat() if self.day else ''}"[:255]
+
+    @property
+    def token(self):
+        return f"{self.vehicle.id}:{self.key}"
 
 
 def _url(key):
@@ -243,3 +252,56 @@ def check_vehicles(session, vehicles, today=None):
     order = {name: i for i, name in enumerate(CATEGORY_ORDER)}
     return sorted(issues, key=lambda i: (level_order[i.level], order.get(i.category, 99),
                                          i.vehicle.short_name.lower(), i.day or date.min))
+
+
+def dismissed_keys(session, vehicle_ids):
+    """{(vehicle_id, klíč): DataCheckDismissal} hlášení označených jako „není chyba“."""
+    if not vehicle_ids:
+        return {}
+    return {(d.vehicle_id, d.issue_key): d for d in session.query(DataCheckDismissal)
+            .filter(DataCheckDismissal.vehicle_id.in_(list(vehicle_ids)))}
+
+
+def split_dismissed(session, issues):
+    """(zobrazená hlášení, skrytá hlášení [(Issue, DataCheckDismissal)])."""
+    dismissed = dismissed_keys(session, {i.vehicle.id for i in issues})
+    shown, hidden = [], []
+    for issue in issues:
+        d = dismissed.get((issue.vehicle.id, issue.key))
+        if d is None:
+            shown.append(issue)
+        else:
+            hidden.append((issue, d))
+    return shown, hidden
+
+
+def parse_token(token):
+    """„<vehicle_id>:<klíč>“ → (vehicle_id, klíč) nebo None."""
+    vid, sep, key = (token or "").partition(":")
+    if not sep or not vid.isdigit() or not key or len(key) > 255:
+        return None
+    return int(vid), key
+
+
+def dismiss(session, user, tokens, editable_ids):
+    """Označí hlášení jako „není chyba“ (jen u vozidel, kam uživatel smí zapisovat). Vrací počet nových."""
+    pairs = {p for p in map(parse_token, tokens) if p and p[0] in editable_ids}
+    existing = dismissed_keys(session, {vid for vid, _ in pairs})
+    added = 0
+    for vid, key in pairs:
+        if (vid, key) not in existing:
+            session.add(DataCheckDismissal(vehicle_id=vid, issue_key=key, user_id=user.id))
+            added += 1
+    session.commit()
+    return added
+
+
+def restore(session, tokens, editable_ids):
+    """Zruší označení „není chyba“ - hlášení se znovu zobrazí."""
+    removed = 0
+    for vid, key in {p for p in map(parse_token, tokens) if p and p[0] in editable_ids}:
+        removed += (session.query(DataCheckDismissal)
+                    .filter(DataCheckDismissal.vehicle_id == vid, DataCheckDismissal.issue_key == key)
+                    .delete(synchronize_session=False))
+    session.commit()
+    return removed

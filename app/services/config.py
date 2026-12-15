@@ -32,6 +32,8 @@ WEB_PORT = int(os.getenv("WEB_PORT", "8000"))
 
 # Aplikace Timeline na stejném serveru - dohledání pumpy podle polohy (prázdné = vypnuto)
 TIMELINE_URL = (os.getenv("TIMELINE_URL") or "").strip().rstrip("/")
+# Úlohy na pozadí webové aplikace (denní doplnění pump z Timeline); 0 = vypnuto (např. při více instancích)
+BACKGROUND_JOBS = (os.getenv("BACKGROUND_JOBS") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 # Přílohy (fotky, PDF) - adresář na disku serveru mimo web; soubory vydává jen aplikace po přihlášení.
 # Výchozí je data/attachments v kořeni projektu (mimo git, nasazení ho nemaže) - zahrňte ho do zálohy.

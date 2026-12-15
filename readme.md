@@ -128,7 +128,8 @@ Smazání vozidla je schované dole ve formuláři úprav.
   příznak „vynechané tankování“ úsek vyřadí; po úpravě či smazání se vše přepočítá
 - kontrola, že stav tachometru odpovídá chronologii
 - **dohledání pumpy z aplikace Timeline** – tlačítko „Načíst pumpu“ podle data a času tankování
-  doplní název a adresu stanice ze záznamů polohy (viz [Napojení na Timeline](#napojení-na-timeline))
+  doplní název a adresu stanice ze záznamů polohy (viz [Napojení na Timeline](#napojení-na-timeline));
+  když pumpa (název nebo adresa) při zápisu chybí, **doplní se automaticky** – viz níže
 - filtrování (vozidlo, období, palivo) a export do CSV
 - **import z CSV** (Tankování → Import CSV): sloupce `datum; čas; cena; měna; množství; tachometr; pumpa;
   palivo; platba; částečně` (oddělené středníkem, záhlaví nepovinné, UTF-8 i Windows-1250)
@@ -254,7 +255,9 @@ Smazání vozidla je schované dole ve formuláři úprav.
   a kolik se průměrně najezdí za rok
 - **statistiky všech vozidel** (`/stats`): souhrn a tabulka po vozidlech (včetně km za rok a četnosti
   tankování), měsíční náklady, ujeté km od začátku období (porovnatelné i u aut s velmi rozdílným
-  tachometrem) a cena paliva u každého tankování
+  tachometrem) a cena paliva u každého tankování – graf ceny má přepínač **Vše / Jen tuzemské** (tankování
+  placená v Kč; výchozí Vše), stejně jako ve statistikách vozidla; u vozidla bez tankování v cizí měně
+  se přepínač neukazuje
 
 ### Výhled na 12 měsíců (`/forecast`)
 - samostatná stránka s **odhady** (ve statistikách ani v přehledech nejsou): termíny a náklady po měsících na
@@ -282,7 +285,8 @@ Smazání vozidla je schované dole ve formuláři úprav.
   dvojnásobkem obvyklé), podezřelá cena za jednotku (o víc než 40 % mimo okolní tankování), možná
   duplicita tankování, záznam v budoucnosti, před nákupem nebo po prodeji, nevyzvednutý servis (30 dní),
   nevrácené půjčení (60 dní), chybějící tankování (úsek víc než 3× delší než obvykle), poslední tankování
-  ne do plna, pneumatiky na vozidle mimo provoz a vozidlo v provozu přes půl roku bez záznamu
+  ne do plna, pneumatiky na vozidle mimo provoz, vozidlo v provozu přes půl roku bez záznamu a pumpa,
+  kterou se ani za týden nepodařilo doplnit z Timeline
 - jedna chyba tachometru se hlásí jednou (další kontroly počítají s nejvyšším dosavadním stavem)
 - **„Není chyba“**: hlášení, které je v pořádku (drahé tankování v cizině, servisní historie od předchozího
   majitele před nákupem…), jde skrýt – jednotlivě nebo zaškrtnutím více najednou; příště se nezobrazí.
@@ -366,6 +370,7 @@ python app/manage.py set-password <email>
 python app/manage.py assign-orphans <email>      # vozidla bez vlastníka -> uživatel
 python app/manage.py deactivate-user <email>
 python app/manage.py recalculate-consumption     # přepočet spotřeby (spouští se při každém deployi)
+python app/manage.py lookup-stations             # doplnění chybějících pump z Timeline (jinak denně samo)
 ```
 
 **Po migraci existující databáze** nemají stará vozidla vlastníka a na webu nejsou vidět.
@@ -382,6 +387,17 @@ Aplikace Timeline (běží na stejném serveru) zná podle záznamů polohy, u k
   a uloží ho v **Nastavení → Účet**; klíč se zobrazuje jen zkráceně
 - dotaz jde přes server aplikace (`/fuel-records/timeline-stop`), klíč se do prohlížeče
   nedostane; klíč ani poloha se nelogují, timeout 5 s, výpadek Timeline neblokuje uložení
+
+### Automatické doplnění pumpy
+- nové tankování bez názvu nebo adresy pumpy, které zapíše uživatel s uloženým klíčem Timeline, se označí
+  k dohledání (starší tankování a import z CSV ne – import pumpy dohledává už v náhledu)
+- **jednou denně** (ve 4:15 místního času serveru, úloha na pozadí webové aplikace) se pro označená tankování
+  zkusí pumpu v Timeline najít klíčem toho, kdo tankování zapsal; doplní se jen chybějící název / adresa
+- zkouší se **7 dní**; pak se tankování ukáže v **Kontrole dat** jako „Pumpa nedohledána“ (doplňte ručně,
+  nebo označte „Není chyba“); ruční doplnění pumpy dohledávání ukončí; v detailu tankování je stav vidět
+- výpadek Timeline nevadí (zkusí se další den), neplatný klíč se přeskočí; loguje se jen počet
+- ručně: `python app/manage.py lookup-stations`; úlohu na pozadí vypne `BACKGROUND_JOBS=0` v `.env`
+  (např. když běží víc instancí aplikace a stačí jedna, nebo když se raději spouští cronem)
 
 ### API pro Timeline (tankování do výdajů výletů, seznam vozidel)
 

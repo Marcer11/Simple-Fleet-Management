@@ -13,6 +13,7 @@ from statistics import median
 from models import (
     DataCheckDismissal, Expense, FuelRecord, ServiceRecord, TireMount, TireSwap, TireTreadCheck, VehicleNote, VehicleRental,
 )
+from services import station_lookup
 from services.fuel_record_service import compute_consumption_segments
 from services.maintenance_service import odometer_readings
 
@@ -162,6 +163,12 @@ def _fuel_issues(vehicle, fuel):
                                     f"je {_km(gap)} (obvykle {_km(typical)}) – pokud tankování chybí, označte "
                                     f"„vynechané tankování“, ať nekazí spotřebu", _d(b.refuel_datetime),
                                     f"/fuel-records/{b.id}"))
+    for f in fuel:
+        if station_lookup.is_overdue(f):
+            issues.append(Issue(vehicle, LEVEL_INFO, "Pumpa nedohledána",
+                                f"Pumpu tankování {_dt(_d(f.refuel_datetime))} se ani za týden nepodařilo načíst "
+                                "z Timeline – doplňte název a adresu ručně", _d(f.refuel_datetime),
+                                f"/fuel-records/{f.id}"))
     if ordered and not ordered[-1].full_tank and (date.today() - _d(ordered[-1].refuel_datetime)).days > 60:
         last = ordered[-1]
         issues.append(Issue(vehicle, LEVEL_INFO, "Poslední tankování není do plna",
@@ -231,7 +238,7 @@ def _state_issues(session, vehicle, today, last_record):
 
 CATEGORY_ORDER = ["Tachometr jde pozpátku", "Záznam v budoucnosti", "Velký skok tachometru", "Podezřelá spotřeba",
                   "Podezřelá cena paliva", "Možná duplicita", "Záznam před nákupem", "Záznam po prodeji",
-                  "Servis bez vyzvednutí", "Chybí tankování?", "Půjčení bez vrácení",
+                  "Servis bez vyzvednutí", "Chybí tankování?", "Pumpa nedohledána", "Půjčení bez vrácení",
                   "Pneumatiky na vozidle mimo provoz", "Poslední tankování není do plna", "Dlouho bez záznamu"]
 
 

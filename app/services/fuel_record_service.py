@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from models import FuelRecord, Vehicle
 from models.fuel_record import FUEL_CATEGORIES, guess_fuel_category
+from services import station_lookup
 from services.errors import ValidationError, NotFoundError
 from services.pricing import to_decimal, normalize_currency, Q2, Q3
 
@@ -130,7 +131,7 @@ class FuelRecordService:
     def create_fuel_record(self, vehicle_id, refuel_datetime, odometer, fuel_type, volume_liters, unit_price,
                            price_paid, currency_code, unit_price_local, price_local, payment_method=None,
                            station_name=None, full_tank=False, skipped_refuel=False, consumption=None, note=None,
-                           station_address=None, created_by_id=None, fuel_category=None):
+                           station_address=None, created_by_id=None, fuel_category=None, lookup_station=True):
         # Parametr consumption je zachován kvůli kompatibilitě - spotřeba se vždy dopočítá.
         data = self._validate({
             "vehicle_id": vehicle_id, "refuel_datetime": refuel_datetime, "odometer": odometer,
@@ -146,6 +147,8 @@ class FuelRecordService:
         self._check_uses_fuel(data["vehicle_id"])
 
         fuel_record = FuelRecord(**data, created_by_id=created_by_id)
+        if lookup_station:  # chybějící pumpu zkusí denní úloha doplnit z Timeline
+            station_lookup.mark_if_needed(self.session, fuel_record, created_by_id)
         self.session.add(fuel_record)
         self.session.flush()
         self.recalculate_consumption(fuel_record.vehicle_id)
@@ -164,6 +167,7 @@ class FuelRecordService:
         old_vehicle_id = record.vehicle_id
         for key, value in validated.items():
             setattr(record, key, value)
+        station_lookup.clear_if_complete(record)
         self.session.flush()
         self.recalculate_consumption(record.vehicle_id)
         if old_vehicle_id != record.vehicle_id:

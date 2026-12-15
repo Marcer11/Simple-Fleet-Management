@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -8,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from services import config
+from services import config, station_lookup, timeline
 from services.errors import NotFoundError, PermissionDeniedError
 from web.deps import LoginRequired, csrf_protect, render
 from services import attachment_service  # noqa: F401  (úklid souborů příloh při mazání záznamů)
@@ -17,8 +19,20 @@ from web.routers import (
     vehicles,
 )
 
+@asynccontextmanager
+async def lifespan(_app):
+    """Denní úloha na pozadí: doplnění pump z Timeline (jen když je Timeline napojená)."""
+    task = None
+    if timeline.is_enabled() and config.BACKGROUND_JOBS:
+        task = asyncio.create_task(station_lookup.daily_loop())
+    yield
+    if task is not None:
+        task.cancel()
+
+
 app = FastAPI(
     title="Simple Fleet Manager",
+    lifespan=lifespan,
     dependencies=[Depends(csrf_protect)],
     docs_url=None, redoc_url=None, openapi_url=None,
 )

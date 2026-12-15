@@ -50,6 +50,7 @@ def main(argv=None):
     deact = sub.add_parser("deactivate-user", help="zablokuje přihlášení uživatele")
     deact.add_argument("email")
     sub.add_parser("recalculate-consumption", help="přepočítá uloženou spotřebu u všech vozidel")
+    sub.add_parser("lookup-stations", help="doplní chybějící pumpy u nových tankování z Timeline")
 
     args = parser.parse_args(argv)
     session = SessionLocal()
@@ -87,6 +88,10 @@ def main(argv=None):
             user.is_active = False
             session.commit()
             print(f"Uživatel {user.email} zablokován.")
+        elif args.command == "lookup-stations":
+            from services import station_lookup
+            stats = station_lookup.run(session)
+            print(f"Doplněno pump: {stats['filled']}, čeká: {stats['pending']}, přeskočeno: {stats['skipped']}.")
         elif args.command == "recalculate-consumption":
             from models import FuelRecord
             from services.fuel_record_service import FuelRecordService

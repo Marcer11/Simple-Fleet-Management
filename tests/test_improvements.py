@@ -353,3 +353,14 @@ def test_search(app, db):
     assert "nic nenašli" in client.get("/search?q=%25%25").text  # zástupné znaky LIKE se escapují
     other = register(app, "search2@example.com")
     assert "nic nenašli" in other.get("/search?q=lidl").text
+
+
+def test_price_chart_domestic_flag(app, db):
+    client = register(app, "ceny@example.com")
+    car = add_vehicle(client)
+    add_fuel(client, car, date.today() - timedelta(days=10), 1000, "40")
+    add_fuel(client, car, date.today() - timedelta(days=5), 1500, "40", currency_code="EUR", unit_price="1.6")
+    for url in ("/stats", f"/vehicles/{car}/stats"):
+        page = client.get(url).text
+        assert 'data-chart-scope="chart-price" data-scope="domestic"' in page, url
+        assert '"domestic": true' in page and '"domestic": false' in page

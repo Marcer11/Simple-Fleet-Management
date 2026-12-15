@@ -127,3 +127,70 @@ def test_profile_key_and_lookup(app, db, timeline_api):
     assert post(client, "/profile", {"action": "timeline_remove"}).status_code == 303
     db.expire_all()
     assert db.query(User).filter_by(email="t@example.com").one().timeline_api_key is None
+
+
+def test_daily_station_lookup(app, db, timeline_api):
+    from datetime import timedelta
+    from models import FuelRecord
+    from services import station_lookup
+    from services.data_check import check_vehicles
+    from models import Vehicle
+
+    client = register(app, "auto@example.com")
+    car = add_vehicle(client)
+    today = date.today()
+    # bez klíče Timeline se nic neoznačí
+    assert add_fuel(client, car, today - timedelta(days=3), 1000, "40").status_code == 303
+    assert db.query(FuelRecord).one().station_lookup_since is None
+
+    assert post(client, "/profile", {"action": "timeline", "timeline_api_key": KEY}).status_code == 303
+    assert add_fuel(client, car, today - timedelta(days=2), 1500, "40").status_code == 303            # bez pumpy
+    assert add_fuel(client, car, today - timedelta(days=1), 2000, "40", station_name="Shell",
+                    station_address="Brno").status_code == 303                                          # s pumpou
+    assert add_fuel(client, car, today, 2500, "40", station_name="OMV").status_code == 303            # bez adresy
+    first, missing, full, partial = db.query(FuelRecord).order_by(FuelRecord.odometer).all()
+    assert first.station_lookup_since is None and full.station_lookup_since is None
+    assert missing.station_lookup_since is not None and partial.station_lookup_since is not None
+    assert "dohledá se z Timeline" in client.get(f"/fuel-records/{missing.id}").text
+
+    # Timeline zatím nic neví -> zůstává ke zkoušení
+    timeline_api["response"] = FakeResponse(200, {"found": False})
+    assert station_lookup.run(db) == {"filled": 0, "pending": 2, "skipped": 0}
+    # Timeline nedostupná -> nic se nerozbije
+    timeline_api["response"] = requests.ConnectionError()
+    station_lookup.run(db)
+    # nalezeno -> doplní se jen chybějící údaje
+    timeline_api["response"] = FakeResponse(200, FOUND)
+    assert station_lookup.run(db)["filled"] == 2
+    db.expire_all()
+    assert (missing.station_name, missing.station_lookup_since) == ("MOL Štěrboholská spojka", None)
+    assert missing.station_address.startswith("Štěrboholská")
+    assert partial.station_name == "OMV" and partial.station_address.startswith("Štěrboholská")
+    calls = len(timeline_api["calls"])
+    station_lookup.run(db)
+    assert len(timeline_api["calls"]) == calls  # hotové se už nezkouší
+
+    # po týdnu bez úspěchu: už se nezkouší a je v kontrole dat
+    assert add_fuel(client, car, today, 2600, "10").status_code == 303
+    late = db.query(FuelRecord).filter_by(odometer=2600).one()
+    late.station_lookup_since = datetime.now() - timedelta(days=8)
+    db.commit()
+    station_lookup.run(db)
+    assert len(timeline_api["calls"]) == calls
+    issues = [i for i in check_vehicles(db, [db.get(Vehicle, car)]) if i.category == "Pumpa nedohledána"]
+    assert len(issues) == 1 and issues[0].url == f"/fuel-records/{late.id}"
+    assert "nepodařilo dohledat" in client.get(f"/fuel-records/{late.id}").text
+    # ruční doplnění pumpy označení zruší
+    r = post(client, f"/fuel-records/{late.id}/edit", {
+        "vehicle_id": car, "refuel_date": today.isoformat(), "refuel_time": "12:00", "odometer": 2600,
+        "fuel_type": "Benzín", "volume_liters": "10", "unit_price": "40", "currency_code": "CZK", "full_tank": "on",
+        "station_name": "Benzina", "station_address": "Praha"})
+    assert r.status_code == 303, r.text[:500]
+    db.expire_all()
+    assert db.get(FuelRecord, late.id).station_lookup_since is None
+    assert not [i for i in check_vehicles(db, [db.get(Vehicle, car)]) if i.category == "Pumpa nedohledána"]
+
+    # neplatný klíč -> přeskočí se, nic nespadne
+    assert add_fuel(client, car, today, 2700, "10").status_code == 303
+    timeline_api["response"] = FakeResponse(401, {"error": "x"})
+    assert station_lookup.run(db)["skipped"] == 1

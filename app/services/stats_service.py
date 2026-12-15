@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from models import FuelRecord, ServiceRecord, Expense, VehicleRental, Vehicle, VehicleNote, TireSwap, TireTreadCheck
 from models.fuel_record import FUEL_CATEGORIES, fuel_unit
+from services.config import LOCAL_CURRENCY
 from services.fuel_record_service import compute_consumption_segments
 from services.maintenance_service import add_months
 
@@ -420,7 +421,7 @@ class StatsService:
             if f.unit_price_local is None:
                 continue
             point = {"x": f.refuel_datetime.strftime("%Y-%m-%dT%H:%M"), "y": round(float(f.unit_price_local), 3),
-                     "unit": f.unit}
+                     "unit": f.unit, "domestic": (f.currency_code or LOCAL_CURRENCY) == LOCAL_CURRENCY}
             if f.station_name:
                 point["station"] = f.station_name
             if vehicle_names:

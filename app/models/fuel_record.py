@@ -70,6 +70,9 @@ class FuelRecord(Base):
     note = Column(Text, nullable=True)
     # Kdo tankování zapsal (u sdílených vozidel) - uživatel může být mezitím smazán
     created_by_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    # Od kdy se pumpa (název / adresa) automaticky dohledává v Timeline - nové tankování bez pumpy u uživatele
+    # s klíčem Timeline; None = nic k dohledání. Po týdnu bez úspěchu je tankování v kontrole dat.
+    station_lookup_since = Column(DateTime, nullable=True)
 
     # Napojení na tabulku vozidel
     vehicle = relationship('Vehicle', back_populates='fuel_records')

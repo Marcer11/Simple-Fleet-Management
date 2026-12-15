@@ -304,5 +304,29 @@ window.SfmCharts = (function () {
         show(pressed ? pressed.dataset.period : "month");
     }
 
-    return { lineChart, timeChart, monthlyCosts, monthlyBars, odometerChart, periodSwitch, unitOf, readData };
+    // Přepínač Vše / Jen tuzemské (tlačítka data-chart-scope="<id>" data-scope="all|domestic"); body mají domestic
+    function scopeSwitch(id, seriesByName, draw) {
+        const buttons = document.querySelectorAll('[data-chart-scope="' + id + '"]');
+        const group = document.querySelector('[data-scope-group="' + id + '"]');
+        const all = Object.values(seriesByName || {}).flat();
+        if (group && !all.some((pt) => pt.domestic === false)) group.hidden = true;  // vše v Kč - nic k přepínání
+        let chart = null;
+        function show(scope) {
+            if (chart) chart.destroy();
+            let data = seriesByName;
+            if (scope === "domestic") {
+                data = {};
+                Object.keys(seriesByName).forEach((name) => {
+                    const pts = seriesByName[name].filter((pt) => pt.domestic !== false);
+                    if (pts.length) data[name] = pts;
+                });
+            }
+            chart = Object.keys(data).length ? draw(data) : null;
+            buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scope === scope)));
+        }
+        buttons.forEach((b) => b.addEventListener("click", () => show(b.dataset.scope)));
+        show("all");
+    }
+
+    return { lineChart, timeChart, scopeSwitch, monthlyCosts, monthlyBars, odometerChart, periodSwitch, unitOf, readData };
 })();

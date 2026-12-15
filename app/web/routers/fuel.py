@@ -158,7 +158,7 @@ async def import_confirm(request: Request, user=Depends(get_current_user), db=De
                 fuel_category=category, volume_liters=row["volume"], **prices,
                 payment_method=row.get("payment"), station_name=row.get("station"),
                 station_address=row.get("address"), full_tank=bool(row.get("full_tank")),
-                created_by_id=user.id)
+                created_by_id=user.id, lookup_station=False)  # pumpy se dohledaly už v náhledu importu
             imported += 1
         except ValidationError as e:
             db.rollback()

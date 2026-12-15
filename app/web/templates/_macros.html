@@ -204,6 +204,14 @@
 </div>
 {%- endmacro %}
 
+{# Přepínač grafu cen Vše / Jen tuzemské (viz SfmCharts.scopeSwitch); skryje se, když jsou všechna tankování v Kč #}
+{% macro scope_switch(id) -%}
+<div class="seg" role="group" aria-label="Tankování v grafu" data-scope-group="{{ id }}">
+    <button type="button" class="btn btn-sm" data-chart-scope="{{ id }}" data-scope="all" aria-pressed="true">Vše</button>
+    <button type="button" class="btn btn-sm" data-chart-scope="{{ id }}" data-scope="domestic" aria-pressed="false">Jen tuzemské</button>
+</div>
+{%- endmacro %}
+
 {% macro costs_card(summary, label) -%}
 {% set c = summary.charts %}
 {% set default = period_default(c.monthly_labels) %}

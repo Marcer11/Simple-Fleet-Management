@@ -3,9 +3,12 @@
 Každá funkce vrací slovník pro šablonu record_detail.html: nadpis, řádky (popisek, hodnota), text poznámky
 a adresy úpravy / smazání. Úprava a smazání jsou dole v části „Správa záznamu“, ne hned nahoře.
 """
+from datetime import timedelta
+
 from markupsafe import Markup
 
 from models.tire import TIRE_PLACES
+from services import station_lookup
 from services.places import place_url
 from web.deps import fmt_czk, fmt_date, fmt_datetime, fmt_km, fmt_money, fmt_num, fmt_qty
 
@@ -57,6 +60,17 @@ def _base(record, kind_label, icon, title, when, edit_url, delete_url, tab, dele
             "rows": [], "sections": [], "text": None, "text_label": "Poznámka"}
 
 
+def _station(r):
+    place = _place("station", r.station_name, r.station_address)
+    if r.station_lookup_since is None or not station_lookup.needs_station(r):
+        return place
+    until = fmt_date((r.station_lookup_since + timedelta(days=station_lookup.LOOKUP_DAYS)).date())
+    hint = (Markup("<span class=\"small muted\">dohledá se z Timeline (zkouší se denně do {})</span>").format(until)
+            if not station_lookup.is_overdue(r) else
+            Markup("<span class=\"small muted\">z Timeline se nepodařilo dohledat</span>"))
+    return Markup("{}<div>{}</div>").format(place, hint) if place else hint
+
+
 def fuel(r):
     view = _base(r, "Tankování", "fuel", r.fuel_type, fmt_datetime(r.refuel_datetime),
                  f"/fuel-records/{r.id}/edit", f"/fuel-records/{r.id}/delete", "fuel",
@@ -71,7 +85,7 @@ def fuel(r):
         ("Cena", _price(r.price_local, r.price_paid, r.currency_code)),
         ("Spotřeba", f"{fmt_num(r.consumption, 2)} {r.unit}/100 km" if r.consumption else None),
         ("Platba", r.payment_method),
-        ("Čerpací stanice", _place("station", r.station_name, r.station_address)),
+        ("Čerpací stanice", _station(r)),
         ("Zapsal", r.created_by.name if getattr(r, "created_by", None) else None),
     ]
     view["text"] = r.note

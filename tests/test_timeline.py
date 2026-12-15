@@ -307,15 +307,17 @@ def test_place_id_backfill(app, db, timeline_api):
     add_fuel(client, car, today - timedelta(days=30), 1000, "40", station_name="MOL Štěrboholská")   # shoda
     add_fuel(client, car, today - timedelta(days=20), 1500, "40", station_name="Shell Kutnohorská")  # jiná pumpa
     add_fuel(client, car, today - timedelta(days=10), 2000, "40", station_name="OMV")                 # nenalezeno
+    add_fuel(client, car, today - timedelta(days=7), 2200, "40", station_name="MOL")                  # bez Google ID
     add_fuel(client, car, today - timedelta(days=5), 2500, "40")                                      # bez pumpy
     other = register(app, "backfill2@example.com")  # cizí tankování (sdílené vozidlo) se nezkouší
     assert post(client, f"/vehicles/{car}/sharing", {"email": "backfill2@example.com", "role": "editor"}).status_code == 303
     add_fuel(other, car, today - timedelta(days=3), 2800, "40", station_name="MOL")
 
     assert post(client, "/profile", {"action": "timeline", "timeline_api_key": KEY}).status_code == 303
-    assert "Doplnit Place ID ke starším tankováním (3)" in client.get("/profile").text
+    assert "Doplnit Place ID ke starším tankováním (4)" in client.get("/profile").text
     answers = {1000: {**FOUND, "google_place_id": "ChIJ_mol_backfill_001", "lat": 50.07, "lng": 14.53},
-               1500: {**FOUND, "google_place_id": "ChIJ_mol_backfill_001"}, 2000: {"found": False}}
+               1500: {**FOUND, "google_place_id": "ChIJ_mol_backfill_001"}, 2000: {"found": False},
+               2200: {**FOUND, "google_place_id": None, "lat": 50.1, "lng": 14.4}}
     by_time = {r.refuel_datetime.strftime("%Y-%m-%dT%H:%M"): answers[r.odometer]
                for r in db.query(FuelRecord) if r.odometer in answers}
 
@@ -339,11 +341,13 @@ def test_place_id_backfill(app, db, timeline_api):
     assert rec[1000].station_place_id == "ChIJ_mol_backfill_001" and float(rec[1000].station_lat) == 50.07
     assert rec[1500].station_place_id is None and rec[1500].station_place_checked_at is not None  # jiná pumpa
     assert rec[2000].station_place_id is None and rec[2000].station_place_checked_at is not None
+    assert rec[2200].station_place_id is None and rec[2200].station_place_checked_at is not None  # null -> jen poloha
+    assert float(rec[2200].station_lat) == 50.1
     assert rec[2800].station_place_checked_at is None  # zapsal jiný uživatel
     page = client.get("/profile").text
     assert "Doplnit Place ID ke starším tankováním</button>" in page and "disabled" in page
 
-    # Timeline bez google_place_id -> nic se neoznačí
+    # starší Timeline bez pole google_place_id -> nic se neoznačí
     add_fuel(client, car, today - timedelta(days=1), 3000, "40", station_name="MOL")
     timeline_api["response"] = FakeResponse(200, FOUND)
     post(client, "/profile", {"action": "place_backfill"})

@@ -125,11 +125,11 @@ def names_match(ours, theirs):
 
 
 def backfill_place_ids(session, user, seconds=BACKFILL_SECONDS, limit=BACKFILL_LIMIT):
-    """Jedna dávka: {'filled', 'other', 'not_found', 'remaining', 'error'}.
+    """Jedna dávka: {'filled', 'no_google', 'other', 'not_found', 'remaining', 'error'}.
 
     Spáruje se jen pumpa se shodným názvem / značkou; ostatní se označí jako prověřené (už se nezkouší).
     """
-    stats = {"filled": 0, "other": 0, "not_found": 0, "remaining": 0, "error": None}
+    stats = {"filled": 0, "no_google": 0, "other": 0, "not_found": 0, "remaining": 0, "error": None}
     key = user.timeline_api_key
     if not timeline.is_enabled() or not key:
         stats["error"] = "Nejdřív si uložte API klíč Timeline."
@@ -144,7 +144,7 @@ def backfill_place_ids(session, user, seconds=BACKFILL_SECONDS, limit=BACKFILL_L
         except timeline.TimelineError as e:
             stats["error"] = str(e)
             break
-        if stop and not stop.get("place_id"):
+        if stop and not stop.get("google_field"):
             stats["error"] = "Timeline zatím nevrací Google Place ID (pole google_place_id) – nic se neoznačilo."
             break
         if stop is None:
@@ -152,14 +152,17 @@ def backfill_place_ids(session, user, seconds=BACKFILL_SECONDS, limit=BACKFILL_L
         elif names_match(record.station_name, stop["name"]):
             from services.fuel_record_service import clean_place
             place_id, lat, lng = clean_place(stop["place_id"], stop.get("lat"), stop.get("lng"))
-            record.station_place_id = place_id
             if lat is not None and record.station_lat is None:
                 record.station_lat, record.station_lng = lat, lng
-            stats["filled"] += 1
+            if place_id:
+                record.station_place_id = place_id
+                stats["filled"] += 1
+            else:
+                stats["no_google"] += 1  # místo bez Google ID (ručně založené apod.) - aspoň souřadnice
         else:
             stats["other"] += 1  # v tu dobu u jiné pumpy - radši nepárovat
         record.station_place_checked_at = now
-        if (stats["filled"] + stats["other"] + stats["not_found"]) % 20 == 0:
+        if (stats["filled"] + stats["no_google"] + stats["other"] + stats["not_found"]) % 20 == 0:
             session.commit()
     session.commit()
     stats["remaining"] = backfill_query(session, user).count()

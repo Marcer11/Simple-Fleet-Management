@@ -79,6 +79,7 @@ def find_fuel_stop(api_key, at, tolerance=DEFAULT_TOLERANCE_MINUTES):
     valid_coords = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lng))
     return {
         "place_id": _text(data.get("google_place_id"), 255) or None,
+        "google_field": "google_place_id" in data,  # starší Timeline pole vůbec neposílá (null = Google místo nezná)
         "lat": lat if valid_coords else None,
         "lng": lng if valid_coords else None,
         "name": name,

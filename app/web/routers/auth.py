@@ -159,9 +159,10 @@ async def profile_post(request: Request, user=Depends(get_current_user), db=Depe
             return RedirectResponse("/profile#stations", status_code=303)
         elif form.raw.get("action") == "place_backfill":
             stats = await run_in_threadpool(station_lookup.backfill_place_ids, db, user)
-            done = stats["filled"] + stats["other"] + stats["not_found"]
+            done = stats["filled"] + stats["no_google"] + stats["other"] + stats["not_found"]
             if done:
                 flash(request, f"Prověřeno tankování: {done} – Place ID doplněno {stats['filled']}, "
+                               + (f"místo bez Google ID {stats['no_google']}, " if stats["no_google"] else "") +
                                f"v Timeline jiná pumpa {stats['other']}, nenalezeno {stats['not_found']}."
                                + (f" Zbývá {stats['remaining']} – klikněte znovu." if stats["remaining"] else ""))
             if stats["error"]:

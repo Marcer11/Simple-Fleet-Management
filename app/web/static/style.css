@@ -751,3 +751,7 @@ dialog.picker::backdrop { background: rgba(0, 0, 0, .5); }
 .picker-map { height: min(60vh, 460px); margin: 0 16px 16px; border-radius: 10px; overflow: hidden; }
 .picker-info { color: #111; display: grid; gap: 4px; max-width: 240px; font-size: .9rem; }
 .picker-info .btn { justify-self: start; margin-top: 4px; }
+
+/* Části karty (Nastavení → Dohledání pump) */
+.card-section + .card-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-section h3 { margin: 0 0 6px; }

@@ -196,12 +196,14 @@ def test_daily_station_lookup(app, db, timeline_api):
     assert station_lookup.run(db)["skipped"] == 1
 
 
+GKEY = "AIza" + "SyB1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R"
+MKEY = "AIza" + "SyMAPSc2D3e4F5g6H7i8J9k0L1m2N3o4P5Q"
+
+
 def test_station_picker(app, db, monkeypatch, timeline_api):
     from datetime import timedelta
     from models import FuelRecord
     from services import google_places, station_lookup
-    monkeypatch.setattr(config, "GOOGLE_PLACES_API_KEY", "gk-test")
-    monkeypatch.setattr(config, "GOOGLE_MAPS_BROWSER_KEY", "")
     sent = []
 
     class GoogleResponse:
@@ -226,8 +228,16 @@ def test_station_picker(app, db, monkeypatch, timeline_api):
     client = register(app, "picker@example.com")
     car = add_vehicle(client)
     today = date.today()
+    # bez klíče Google tlačítko není; klíč se ukládá v Nastavení (ne v .env)
+    assert 'id="station-pick"' not in client.get("/fuel-records/add").text
+    assert post(client, "/profile", {"action": "google_places", "google_places_api_key": "spatny"}).status_code == 400
+    assert post(client, "/profile", {"action": "google_places", "google_places_api_key": GKEY}).status_code == 303
+    profile = client.get("/profile").text
+    assert GKEY not in profile and GKEY[:5] + "…" + GKEY[-4:] in profile
     form = client.get("/fuel-records/add").text
     assert 'id="station-pick"' in form and 'name="station_place_id"' in form and "data-maps-key" not in form
+    assert post(client, "/profile", {"action": "google_maps", "google_maps_key": MKEY}).status_code == 303
+    assert f'data-maps-key="{MKEY}"' in client.get("/fuel-records/add").text
 
     # tankování vybrané ze seznamu - uloží se Place ID a poloha; vlastní název pumpy
     r = add_fuel(client, car, today - timedelta(days=10), 1000, "40", station_name="MOL Štěrboholská",
@@ -249,17 +259,24 @@ def test_station_picker(app, db, monkeypatch, timeline_api):
     assert (mol["name"], mol["address"], mol["mine"]["count"]) == ("MOL Štěrboholská", "Štěrboholská spojka, Praha", 1)
     assert shell["mine"] is None and shell["address"] == "Kutnohorská 5, 109 00 Praha 10"
     call = sent[-1]
-    assert call["headers"]["X-Goog-Api-Key"] == "gk-test" and "gk-test" not in call["url"]
+    assert call["headers"]["X-Goog-Api-Key"] == GKEY and GKEY not in call["url"]
     assert call["json"]["includedTypes"] == ["gas_station"]
     # elektřina -> nabíjecí stanice
     client.get("/fuel-records/nearby-stations?lat=50.06&lng=14.53&fuel=Elektřina")
     assert sent[-1]["json"]["includedTypes"] == ["electric_vehicle_charging_station"]
     assert client.get("/fuel-records/nearby-stations?lat=abc&lng=1").json()["status"] == "error"
 
-    # cizí uživatel nevidí moje pumpy
+    # cizí uživatel nevidí moje pumpy (a bez vlastního klíče Google ani pumpy z Googlu)
     other = register(app, "picker2@example.com")
+    calls = len(sent)
     data = other.get("/fuel-records/nearby-stations?lat=50.0650&lng=14.5350").json()
-    assert all(s["mine"] is None for s in data["stations"])
+    assert data["status"] == "empty" and len(sent) == calls
+    assert post(other, "/profile", {"action": "google_places", "google_places_api_key": GKEY}).status_code == 303
+    data = other.get("/fuel-records/nearby-stations?lat=50.0650&lng=14.5350").json()
+    assert len(data["stations"]) == 2 and all(s["mine"] is None for s in data["stations"])
+    # odebrání klíče
+    assert post(other, "/profile", {"action": "google_places_remove"}).status_code == 303
+    assert 'id="station-pick"' not in other.get("/fuel-records/add").text
 
     # Google nedostupné -> aspoň vlastní pumpy (podle uložené polohy)
     def broken_post(*a, **k):
@@ -278,3 +295,58 @@ def test_station_picker(app, db, monkeypatch, timeline_api):
     db.expire_all()
     rec = db.query(FuelRecord).filter_by(odometer=2000).one()
     assert rec.station_place_id == "ChIJ_from_timeline_01" and float(rec.station_lng) == 14.53
+
+
+
+def test_place_id_backfill(app, db, timeline_api):
+    from datetime import timedelta
+    from models import FuelRecord, User
+    client = register(app, "backfill@example.com")
+    car = add_vehicle(client)
+    today = date.today()
+    add_fuel(client, car, today - timedelta(days=30), 1000, "40", station_name="MOL Štěrboholská")   # shoda
+    add_fuel(client, car, today - timedelta(days=20), 1500, "40", station_name="Shell Kutnohorská")  # jiná pumpa
+    add_fuel(client, car, today - timedelta(days=10), 2000, "40", station_name="OMV")                 # nenalezeno
+    add_fuel(client, car, today - timedelta(days=5), 2500, "40")                                      # bez pumpy
+    other = register(app, "backfill2@example.com")  # cizí tankování (sdílené vozidlo) se nezkouší
+    assert post(client, f"/vehicles/{car}/sharing", {"email": "backfill2@example.com", "role": "editor"}).status_code == 303
+    add_fuel(other, car, today - timedelta(days=3), 2800, "40", station_name="MOL")
+
+    assert post(client, "/profile", {"action": "timeline", "timeline_api_key": KEY}).status_code == 303
+    assert "Doplnit Place ID ke starším tankováním (3)" in client.get("/profile").text
+    answers = {1000: {**FOUND, "google_place_id": "ChIJ_mol_backfill_001", "lat": 50.07, "lng": 14.53},
+               1500: {**FOUND, "google_place_id": "ChIJ_mol_backfill_001"}, 2000: {"found": False}}
+    by_time = {r.refuel_datetime.strftime("%Y-%m-%dT%H:%M"): answers[r.odometer]
+               for r in db.query(FuelRecord) if r.odometer in answers}
+
+    class ByTime:
+        status_code = 200
+        def __init__(self, at):
+            self.at = at
+        def json(self):
+            return by_time[self.at]
+
+    import services.timeline as tl
+    original = tl.requests.get
+    tl.requests.get = lambda url, params=None, **k: ByTime(params["at"])
+    try:
+        r = post(client, "/profile", {"action": "place_backfill"})
+    finally:
+        tl.requests.get = original
+    assert r.status_code == 303
+    db.expire_all()
+    rec = {r.odometer: r for r in db.query(FuelRecord)}
+    assert rec[1000].station_place_id == "ChIJ_mol_backfill_001" and float(rec[1000].station_lat) == 50.07
+    assert rec[1500].station_place_id is None and rec[1500].station_place_checked_at is not None  # jiná pumpa
+    assert rec[2000].station_place_id is None and rec[2000].station_place_checked_at is not None
+    assert rec[2800].station_place_checked_at is None  # zapsal jiný uživatel
+    page = client.get("/profile").text
+    assert "Doplnit Place ID ke starším tankováním</button>" in page and "disabled" in page
+
+    # Timeline bez google_place_id -> nic se neoznačí
+    add_fuel(client, car, today - timedelta(days=1), 3000, "40", station_name="MOL")
+    timeline_api["response"] = FakeResponse(200, FOUND)
+    post(client, "/profile", {"action": "place_backfill"})
+    db.expire_all()
+    assert db.query(FuelRecord).filter_by(odometer=3000).one().station_place_checked_at is None
+    assert db.query(User).filter_by(email="backfill@example.com").one().timeline_api_key == KEY

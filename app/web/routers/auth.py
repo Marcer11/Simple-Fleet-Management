@@ -3,9 +3,10 @@ from collections import defaultdict, deque
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from services import config
-from services import calendar_service, fleet_api, timeline
+from services import calendar_service, fleet_api, station_lookup, timeline
 from services.errors import ValidationError
 from services.user_service import UserService, normalize_email
 from web.deps import get_db, get_optional_user, get_current_user, login_user, logout_user, flash, render
@@ -112,8 +113,14 @@ def _calendar_url(request, user):
     return f"{public_base_url(request)}/calendar/{user.calendar_token}.ics"
 
 
-def _profile(request, user, status_code=200, **extra):
+GOOGLE_KEYS = {"google_places": ("google_places_api_key", "Google Places"),
+               "google_maps": ("google_maps_key", "Google Maps")}
+
+
+def _profile(request, user, status_code=200, db=None, **extra):
     extra.setdefault("values", {"name": user.name})
+    if db is not None and timeline.is_enabled() and user.timeline_api_key:
+        extra.setdefault("backfill_remaining", station_lookup.backfill_query(db, user).count())
     response = render(request, "auth/profile.html", status_code=status_code, timeline_enabled=timeline.is_enabled(),
                       calendar_url=_calendar_url(request, user), **extra)
     response.headers["Cache-Control"] = "no-store"
@@ -121,8 +128,8 @@ def _profile(request, user, status_code=200, **extra):
 
 
 @router.get("/profile")
-async def profile(request: Request, user=Depends(get_current_user)):
-    return _profile(request, user)
+async def profile(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    return _profile(request, user, db=db)
 
 
 @router.post("/profile")
@@ -140,10 +147,32 @@ async def profile_post(request: Request, user=Depends(get_current_user), db=Depe
         elif form.raw.get("action") == "timeline_remove":
             service.set_timeline_key(user, None)
             flash(request, "API klíč Timeline byl odebrán.")
+        elif form.raw.get("action") in GOOGLE_KEYS:
+            field, label = GOOGLE_KEYS[form.raw["action"]]
+            service.set_google_key(user, field, form.raw.get(field))
+            flash(request, f"Klíč {label} byl uložen.")
+            return RedirectResponse("/profile#stations", status_code=303)
+        elif form.raw.get("action", "").removesuffix("_remove") in GOOGLE_KEYS:
+            field, label = GOOGLE_KEYS[form.raw["action"].removesuffix("_remove")]
+            service.set_google_key(user, field, None)
+            flash(request, f"Klíč {label} byl odebrán.")
+            return RedirectResponse("/profile#stations", status_code=303)
+        elif form.raw.get("action") == "place_backfill":
+            stats = await run_in_threadpool(station_lookup.backfill_place_ids, db, user)
+            done = stats["filled"] + stats["other"] + stats["not_found"]
+            if done:
+                flash(request, f"Prověřeno tankování: {done} – Place ID doplněno {stats['filled']}, "
+                               f"v Timeline jiná pumpa {stats['other']}, nenalezeno {stats['not_found']}."
+                               + (f" Zbývá {stats['remaining']} – klikněte znovu." if stats["remaining"] else ""))
+            if stats["error"]:
+                flash(request, stats["error"], "danger")
+            elif not done:
+                flash(request, "Žádná starší tankování k doplnění.")
+            return RedirectResponse("/profile#stations", status_code=303)
         elif form.raw.get("action") == "api_key_generate":
             # klíč se ukáže jen v této odpovědi (bez přesměrování, neukládá se do session)
             new_key = fleet_api.generate_key(db, user)
-            return _profile(request, user, new_api_key=new_key)
+            return _profile(request, user, db=db, new_api_key=new_key)
         elif form.raw.get("action") == "calendar_generate":
             calendar_service.generate_token(db, user)
             flash(request, "Adresa kalendáře byla vytvořena. Případná dřívější adresa přestala platit.")
@@ -159,6 +188,6 @@ async def profile_post(request: Request, user=Depends(get_current_user), db=Depe
             service.update_profile(user, form.raw.get("name"))
             flash(request, "Profil byl uložen.")
     except ValidationError as e:
-        return _profile(request, user, status_code=400, error=str(e),
+        return _profile(request, user, status_code=400, db=db, error=str(e),
                         values={"name": form.raw.get("name", user.name)})
     return RedirectResponse("/profile", status_code=303)

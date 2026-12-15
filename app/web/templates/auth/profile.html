@@ -56,24 +56,50 @@
         </form>
     </div>
 
-    {% if timeline_enabled %}
-    <div class="card">
-        <h2>Timeline</h2>
+    {% macro key_form(action, field, label, current, masked) -%}
+    {% if current %}<p class="small">Uložený klíč: <code>{{ masked }}</code></p>{% endif %}
+    <form method="post" action="/profile">
+        {{ m.csrf() }}
+        <input type="hidden" name="action" value="{{ action }}">
+        <div class="field">
+            <label for="f-{{ field }}">{{ "Nový klíč" if current else "Klíč" }}</label>
+            <div class="input-with-button">
+                <input id="f-{{ field }}" name="{{ field }}" type="password" required maxlength="100"
+                       autocomplete="off" spellcheck="false">
+                <button class="btn btn-primary" type="submit">Uložit</button>
+            </div>
+        </div>
+    </form>
+    {% if current %}
+    <form method="post" action="/profile" class="form-after" data-confirm="Odebrat {{ label }}?">
+        {{ m.csrf() }}
+        <input type="hidden" name="action" value="{{ action }}_remove">
+        <button class="btn btn-danger btn-sm" type="submit">Odebrat klíč</button>
+    </form>
+    {% endif %}
+    {%- endmacro %}
+
+    <div class="card" id="stations">
+        <h2>Dohledání pump</h2>
+        {% if timeline_enabled %}
+        <section class="card-section">
+        <h3>Timeline</h3>
         <p class="small muted">Formulář tankování umí podle data a času dohledat čerpací stanici z vašich záznamů
-            polohy v aplikaci Timeline. Klíč si vygenerujete v Timeline: Správa → Účet a zabezpečení → API klíč.</p>
+            polohy v aplikaci Timeline (tlačítko „Načíst pumpu“, chybějící pumpy i automaticky jednou denně).
+            Klíč si vygenerujete v Timeline: Správa → Účet a zabezpečení → API klíč.</p>
         {% if current_user.timeline_api_key %}
-        <p>Uložený klíč: <code>{{ current_user.timeline_key_masked }}</code></p>
+        <p class="small">Uložený klíč: <code>{{ current_user.timeline_key_masked }}</code></p>
         {% endif %}
         <form method="post" action="/profile">
             {{ m.csrf() }}
             <input type="hidden" name="action" value="timeline">
             <div class="field">
                 <label for="f-timeline_api_key">{{ "Nový API klíč" if current_user.timeline_api_key else "API klíč" }}</label>
-                <input id="f-timeline_api_key" name="timeline_api_key" type="password" required maxlength="100"
-                       autocomplete="off" spellcheck="false">
-            </div>
-            <div class="form-actions">
-                <button class="btn btn-primary" type="submit">Uložit klíč</button>
+                <div class="input-with-button">
+                    <input id="f-timeline_api_key" name="timeline_api_key" type="password" required maxlength="100"
+                           autocomplete="off" spellcheck="false">
+                    <button class="btn btn-primary" type="submit">Uložit</button>
+                </div>
             </div>
         </form>
         {% if current_user.timeline_api_key %}
@@ -82,9 +108,36 @@
             <input type="hidden" name="action" value="timeline_remove">
             <button class="btn btn-danger btn-sm" type="submit">Odebrat klíč</button>
         </form>
+        <p class="small muted">Starší tankování nemají Google Place ID, podle kterého se pumpy párují ve výběru
+            pumpy v okolí. Doplní se z Timeline – jen u tankování, která jste zapsali vy, a jen když Timeline v tu
+            dobu ukáže pumpu se stejným názvem nebo značkou. Zpracovává se po dávkách.</p>
+        <form method="post" action="/profile" class="form-after">
+            {{ m.csrf() }}
+            <input type="hidden" name="action" value="place_backfill">
+            <button class="btn" type="submit"{% if not backfill_remaining %} disabled{% endif %}>Doplnit Place ID ke starším tankováním{% if backfill_remaining %} ({{ backfill_remaining }}){% endif %}</button>
+        </form>
         {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="card-section">
+        <h3>Google Places – výběr pumpy v okolí</h3>
+        <p class="small muted">S klíčem se ve formuláři tankování objeví tlačítko „Vybrat pumpu“: pumpy do 3 km
+            podle polohy telefonu (vaše i nové). Klíč s povoleným <strong>Places API (New)</strong> zůstává na
+            serveru – v Google Cloud ho omezte na IP adresu serveru.</p>
+        {{ key_form("google_places", "google_places_api_key", "klíč Google Places",
+                    current_user.google_places_api_key, current_user.google_places_key_masked) }}
+        </section>
+
+        <section class="card-section">
+        <h3>Google Maps – mapa ve výběru pumpy</h3>
+        <p class="small muted">Volitelné: přepnutí výběru pumpy na mapu. Klíč pro <strong>Maps JavaScript API</strong>
+            se posílá do prohlížeče, proto ho v Google Cloud omezte na adresu této aplikace (HTTP referrer) a jen na
+            Maps JavaScript API. Bez něj je výběr jen jako seznam.</p>
+        {{ key_form("google_maps", "google_maps_key", "klíč Google Maps",
+                    current_user.google_maps_key, current_user.google_maps_key_masked) }}
+        </section>
     </div>
-    {% endif %}
 
     <div class="card" id="calendar">
         <h2>Kalendář</h2>

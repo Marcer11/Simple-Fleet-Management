@@ -71,16 +71,16 @@ def own_by_place_ids(session, vehicle_ids, place_ids):
     return result
 
 
-def nearby(session, vehicle_ids, lat, lng, kind="fuel"):
+def nearby(session, vehicle_ids, lat, lng, kind="fuel", api_key=None):
     """(seznam stanic seřazený podle vzdálenosti, chybová hláška Googlu nebo None).
 
     Položka: {place_id, name, address, lat, lng, distance, mine: {count, last_date, last_price, unit} | None}.
     """
     error = None
     google = []
-    if google_places.is_enabled():
+    if api_key:
         try:
-            google = google_places.nearby(lat, lng, kind, RADIUS_M)
+            google = google_places.nearby(api_key, lat, lng, kind, RADIUS_M)
         except google_places.PlacesError as e:
             error = str(e)
     own = own_stations(session, vehicle_ids, lat, lng)

@@ -32,11 +32,6 @@ WEB_PORT = int(os.getenv("WEB_PORT", "8000"))
 
 # Aplikace Timeline na stejném serveru - dohledání pumpy podle polohy (prázdné = vypnuto)
 TIMELINE_URL = (os.getenv("TIMELINE_URL") or "").strip().rstrip("/")
-# Google Places API (New) - výběr pumpy v okolí; klíč zůstává na serveru (prázdné = jen vlastní pumpy)
-GOOGLE_PLACES_API_KEY = (os.getenv("GOOGLE_PLACES_API_KEY") or "").strip()
-# Google Maps JavaScript API - mapa ve výběru pumpy; klíč je vidět v prohlížeči, omezte ho na doménu
-# (HTTP referrer) a jen na Maps JavaScript API (prázdné = jen seznam, bez mapy)
-GOOGLE_MAPS_BROWSER_KEY = (os.getenv("GOOGLE_MAPS_BROWSER_KEY") or "").strip()
 # Úlohy na pozadí webové aplikace (denní doplnění pump z Timeline); 0 = vypnuto (např. při více instancích)
 BACKGROUND_JOBS = (os.getenv("BACKGROUND_JOBS") or "1").strip().lower() not in ("0", "false", "no", "off")
 

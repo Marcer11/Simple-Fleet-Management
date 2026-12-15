@@ -1,10 +1,10 @@
 """Google Places API (New) - čerpací / nabíjecí stanice v okolí (Nearby Search).
 
-Klíč je jen na serveru a jde v hlavičce. Poloha uživatele je osobní údaj - neloguje se ani neukládá.
+Klíč si uživatel uloží v Nastavení → Účet; zůstává na serveru a jde jen v hlavičce (nikdy v URL, nelogovat). Poloha uživatele je osobní údaj - neloguje se ani neukládá.
 """
-import requests
+import re
 
-from services import config
+import requests
 
 URL = "https://places.googleapis.com/v1/places:searchNearby"
 TIMEOUT_SECONDS = 5
@@ -17,8 +17,11 @@ class PlacesError(Exception):
     pass
 
 
-def is_enabled():
-    return bool(config.GOOGLE_PLACES_API_KEY)
+KEY_RE = re.compile(r"^AIza[0-9A-Za-z_\-]{35}$")
+
+
+def is_valid_key(key):
+    return bool(key) and bool(KEY_RE.match(key))
 
 
 def short_address(address):
@@ -30,10 +33,10 @@ def short_address(address):
     return address
 
 
-def nearby(lat, lng, kind="fuel", radius=3000, limit=20):
-    """[{place_id, name, address, lat, lng}] seřazené podle vzdálenosti."""
-    if not is_enabled():
-        raise PlacesError("Google Places není nastavené.")
+def nearby(api_key, lat, lng, kind="fuel", radius=3000, limit=20):
+    """[{place_id, name, address, lat, lng}] seřazené podle vzdálenosti (klíč uživatele z Nastavení)."""
+    if not api_key:
+        raise PlacesError("Nemáte uložený klíč Google Places.")
     body = {
         "includedTypes": TYPES.get(kind, TYPES["fuel"]),
         "maxResultCount": max(1, min(int(limit), 20)),
@@ -44,7 +47,7 @@ def nearby(lat, lng, kind="fuel", radius=3000, limit=20):
     }
     try:
         response = requests.post(URL, json=body, timeout=TIMEOUT_SECONDS, allow_redirects=False, headers={
-            "X-Goog-Api-Key": config.GOOGLE_PLACES_API_KEY, "X-Goog-FieldMask": FIELDS,
+            "X-Goog-Api-Key": api_key, "X-Goog-FieldMask": FIELDS,
             "Accept": "application/json"})
     except requests.RequestException:
         raise PlacesError("Google Places teď není dostupné.") from None

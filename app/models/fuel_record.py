@@ -68,6 +68,8 @@ class FuelRecord(Base):
     station_place_id = Column(String(255), nullable=True, index=True)
     station_lat = Column(DECIMAL(9, 6), nullable=True)
     station_lng = Column(DECIMAL(9, 6), nullable=True)
+    # Kdy se ke staršímu tankování zkoušelo doplnit Place ID z Timeline (už se nezkouší znovu)
+    station_place_checked_at = Column(DateTime, nullable=True)
     full_tank = Column(Boolean, nullable=False, default=False)
     skipped_refuel = Column(Boolean, nullable=False, default=False)
     consumption = Column(DECIMAL(5, 2), nullable=True)

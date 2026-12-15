@@ -51,6 +51,8 @@ def main(argv=None):
     deact.add_argument("email")
     sub.add_parser("recalculate-consumption", help="přepočítá uloženou spotřebu u všech vozidel")
     sub.add_parser("lookup-stations", help="doplní chybějící pumpy u nových tankování z Timeline")
+    backfill = sub.add_parser("backfill-place-ids", help="doplní Google Place ID ke starším tankováním uživatele")
+    backfill.add_argument("email")
 
     args = parser.parse_args(argv)
     session = SessionLocal()
@@ -92,6 +94,18 @@ def main(argv=None):
             from services import station_lookup
             stats = station_lookup.run(session)
             print(f"Doplněno pump: {stats['filled']}, čeká: {stats['pending']}, přeskočeno: {stats['skipped']}.")
+        elif args.command == "backfill-place-ids":
+            from services import station_lookup
+            user = _user_or_exit(users, args.email)
+            while True:
+                stats = station_lookup.backfill_place_ids(session, user, seconds=300, limit=500)
+                print(f"Doplněno {stats['filled']}, jiná pumpa {stats['other']}, nenalezeno {stats['not_found']}, "
+                      f"zbývá {stats['remaining']}.")
+                if stats["error"]:
+                    print(stats["error"])
+                    break
+                if not stats["remaining"] or not (stats["filled"] + stats["other"] + stats["not_found"]):
+                    break
         elif args.command == "recalculate-consumption":
             from models import FuelRecord
             from services.fuel_record_service import FuelRecordService

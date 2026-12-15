@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from models.fuel_record import PAYMENT_METHODS, guess_fuel_category
 from models.vehicle import ROLE_EDITOR
-from services import config, fuel_import, google_places, station_picker, timeline
+from services import fuel_import, station_picker, timeline
 from services.errors import ValidationError, NotFoundError
 from services.fuel_record_service import FuelRecordService
 from services.fuel_type_service import FuelTypeService
@@ -213,7 +213,7 @@ def nearby_stations(request: Request, user=Depends(get_current_user), db=Depends
         return reply("error", message="Polohu se nepodařilo zjistit.")
     ids = VehicleService(db).get_accessible_ids(user)
     kind = station_picker.kind_for_fuel(request.query_params.get("fuel", ""), FuelTypeService(db).list_for_user(user))
-    items, error = station_picker.nearby(db, ids, lat, lng, kind)  # sync endpoint - běží ve vlákně
+    items, error = station_picker.nearby(db, ids, lat, lng, kind, user.google_places_api_key)  # sync - ve vlákně
     if not items:
         return reply("error" if error else "empty",
                      message=error or "V okolí 3 km nebyla nalezena žádná " +
@@ -252,8 +252,8 @@ def _form_context(db, user, record=None):
         "last_fuel_types": {v.id: default_fuel(v) for v in vehicles},
         "timeline_enabled": timeline.is_enabled(),
         "timeline_ready": timeline.is_enabled() and bool(user.timeline_api_key),
-        "picker_ready": google_places.is_enabled(),
-        "maps_key": config.GOOGLE_MAPS_BROWSER_KEY,
+        "picker_ready": bool(user.google_places_api_key),
+        "maps_key": user.google_maps_key or "",
     }
 
 

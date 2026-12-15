@@ -77,6 +77,18 @@ class UserService:
         self.session.commit()
         return user
 
+    def set_google_key(self, user, field, key):
+        """Uloží (nebo smaže) klíč Google: field = 'google_places_api_key' nebo 'google_maps_key'."""
+        from services.google_places import is_valid_key
+        if field not in ("google_places_api_key", "google_maps_key"):
+            raise ValidationError("Neznámý klíč.")
+        key = (key or "").strip()
+        if key and not is_valid_key(key):
+            raise ValidationError("Klíč Google má neplatný tvar (začíná „AIza“ a má 39 znaků).")
+        setattr(user, field, key or None)
+        self.session.commit()
+        return user
+
     def change_password(self, user, current_password, new_password, new_password_confirm=None):
         if current_password is not None and not verify_password(current_password, user.password_hash):
             raise ValidationError("Současné heslo není správné.")

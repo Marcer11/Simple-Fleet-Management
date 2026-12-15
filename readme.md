@@ -23,7 +23,7 @@ upomínky a výdaje. Vznikla jako projekt kurzu Python (Robodream).
 ### Rozvržení aplikace
 - **hlavní menu**: Přehled, Vozidla, Pneumatiky (entity s vlastním detailem), Tankování, Servis, Výdaje
   (činnosti s nimi), Místa, Statistiky, Výhled a Body (bodové konto); lupa vpravo otevře **hledání**,
-  ozubené kolo **Nastavení** se záložkami Účet (jméno, heslo, kalendář, klíče pro Timeline), Paliva,
+  ozubené kolo **Nastavení** se záložkami Účet (jméno, heslo, kalendář, klíče pro Timeline a Google), Paliva,
   Servisní intervaly, Bodové konto (pravidla odečtu) a Kontrola dat
 - **výchozí obrazovka (Přehled)**: tlačítko „+ Nový záznam“ s nabídkou (tankování, servis, výdaj, poznámka,
   přezutí, kontrola dezénu, upomínka), upozornění a pod nimi časová osa všech vozidel; filtr časové osy je
@@ -379,6 +379,7 @@ python app/manage.py assign-orphans <email>      # vozidla bez vlastníka -> už
 python app/manage.py deactivate-user <email>
 python app/manage.py recalculate-consumption     # přepočet spotřeby (spouští se při každém deployi)
 python app/manage.py lookup-stations             # doplnění chybějících pump z Timeline (jinak denně samo)
+python app/manage.py backfill-place-ids <email>  # Place ID ke starším tankováním z Timeline (i tlačítkem)
 ```
 
 **Po migraci existující databáze** nemají stará vozidla vlastníka a na webu nejsou vidět.
@@ -397,12 +398,20 @@ Aplikace Timeline (běží na stejném serveru) zná podle záznamů polohy, u k
   nedostane; klíč ani poloha se nelogují, timeout 5 s, výpadek Timeline neblokuje uložení
 
 ### Výběr pumpy v okolí (Google Places)
-- v `.env` nastavte `GOOGLE_PLACES_API_KEY` – klíč s povoleným **Places API (New)**, zůstává jen na serveru
-  (doporučeno omezit na IP adresu serveru); bez klíče se tlačítko „Vybrat pumpu“ neukazuje
-- mapa: `GOOGLE_MAPS_BROWSER_KEY` – klíč pro **Maps JavaScript API**; je vidět v prohlížeči, proto ho
-  omezte na doménu (HTTP referrer, např. `https://fleet.martinc.cz/*`) a jen na Maps JavaScript API;
-  bez něj je jen seznam (podmínky Googlu nedovolují zobrazit výsledky Places na jiné než Google mapě)
+- klíče si každý uživatel uloží v **Nastavení → Účet → Dohledání pump** (vedle klíče Timeline); zobrazují se
+  jen zkráceně a nelogují se
+- **Google Places**: klíč s povoleným **Places API (New)**, zůstává jen na serveru (jde v hlavičce, ne v URL;
+  v Google Cloud doporučeno omezit na IP adresu serveru); bez klíče se tlačítko „Vybrat pumpu“ neukazuje
+- **Google Maps** (volitelné, mapa): klíč pro **Maps JavaScript API**; posílá se do prohlížeče (Google ho
+  vyžaduje v adrese skriptu), proto ho omezte na doménu (HTTP referrer, např. `https://fleet.martinc.cz/*`)
+  a jen na Maps JavaScript API; bez něj je jen seznam (podmínky Googlu nedovolují zobrazit výsledky Places
+  na jiné než Google mapě)
 - jedno hledání = jeden dotaz Nearby Search (Pro) – při běžném tankování se vejde do měsíčního kreditu zdarma
+- **Place ID ke starším tankováním**: tlačítko „Doplnit Place ID ke starším tankováním“ (v téže kartě, s klíčem
+  Timeline) se pro každé tankování s pumpou, které uživatel zapsal (u starých bez autora: na jeho vozidlech),
+  zeptá Timeline; Place ID a poloha se uloží, jen když Timeline v tu dobu ukáže pumpu se stejným názvem nebo
+  značkou. Prověřené tankování se už znovu nezkouší; běží po dávkách (cca 20 s na kliknutí), ručně
+  `python app/manage.py backfill-place-ids <email>`
 
 ### Automatické doplnění pumpy
 - nové tankování bez názvu nebo adresy pumpy, které zapíše uživatel s uloženým klíčem Timeline, se označí

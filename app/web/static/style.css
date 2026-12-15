@@ -719,3 +719,35 @@ tr.muted td { color: var(--muted); }
 /* Kontrola dat - sloupec se zaškrtávátky */
 .check-cell { width: 1%; padding-right: 0; }
 .check-cell input { width: 18px; height: 18px; margin: 0; vertical-align: middle; }
+
+/* Tankování: tlačítka u pumpy se na mobilu zalomí pod pole */
+@media (max-width: 560px) {
+    .input-with-button { flex-wrap: wrap; }
+    .input-with-button input { flex-basis: 100%; }
+    .input-with-button .btn { flex: 1 1 0; }
+}
+
+/* Výběr pumpy v okolí (dialog se seznamem / mapou) */
+dialog.picker {
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0;
+    border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+}
+dialog.picker[open] { display: flex; flex-direction: column; }
+dialog.picker::backdrop { background: rgba(0, 0, 0, .5); }
+.picker-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+.picker-head h2 { margin: 0; font-size: 1.1rem; flex: 1 1 auto; }
+.picker-status { margin: 0; padding: 0 16px 8px; }
+.picker-list { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; }
+.picker-item {
+    display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; text-align: left;
+    padding: 10px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit;
+    font: inherit; cursor: pointer; border-radius: 8px;
+}
+.picker-item:hover, .picker-item:focus-visible { background: var(--surface-2); }
+.picker-item-head { display: flex; justify-content: space-between; gap: 10px; }
+.picker-distance { color: var(--muted); white-space: nowrap; font-size: .9rem; }
+.picker-mine { align-self: flex-start; white-space: normal; }
+.picker-map { height: min(60vh, 460px); margin: 0 16px 16px; border-radius: 10px; overflow: hidden; }
+.picker-info { color: #111; display: grid; gap: 4px; max-width: 240px; font-size: .9rem; }
+.picker-info .btn { justify-self: start; margin-top: 4px; }

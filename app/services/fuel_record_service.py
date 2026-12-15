@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, time, timedelta
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
@@ -12,7 +13,22 @@ FUEL_RECORD_FIELDS = (
     "vehicle_id", "refuel_datetime", "odometer", "fuel_type", "volume_liters", "unit_price",
     "price_paid", "currency_code", "unit_price_local", "price_local", "payment_method",
     "station_name", "station_address", "full_tank", "skipped_refuel", "note", "fuel_category",
+    "station_place_id", "station_lat", "station_lng",
 )
+PLACE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{10,255}$")
+
+
+def clean_place(place_id, lat, lng):
+    """Google Place ID a souřadnice pumpy - neplatné hodnoty se tiše zahodí (jde jen o párování)."""
+    place_id = (place_id or "").strip() if isinstance(place_id, str) else None
+    place_id = place_id if place_id and PLACE_ID_RE.match(place_id) else None
+    try:
+        lat, lng = Decimal(str(lat)).quantize(Decimal("0.000001")), Decimal(str(lng)).quantize(Decimal("0.000001"))
+    except (ArithmeticError, ValueError, TypeError):
+        return place_id, None, None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+        return place_id, None, None
+    return place_id, lat, lng
 
 
 def _fuel_key(fuel_type):
@@ -131,7 +147,8 @@ class FuelRecordService:
     def create_fuel_record(self, vehicle_id, refuel_datetime, odometer, fuel_type, volume_liters, unit_price,
                            price_paid, currency_code, unit_price_local, price_local, payment_method=None,
                            station_name=None, full_tank=False, skipped_refuel=False, consumption=None, note=None,
-                           station_address=None, created_by_id=None, fuel_category=None, lookup_station=True):
+                           station_address=None, created_by_id=None, fuel_category=None, lookup_station=True,
+                           station_place_id=None, station_lat=None, station_lng=None):
         # Parametr consumption je zachován kvůli kompatibilitě - spotřeba se vždy dopočítá.
         data = self._validate({
             "vehicle_id": vehicle_id, "refuel_datetime": refuel_datetime, "odometer": odometer,
@@ -141,7 +158,8 @@ class FuelRecordService:
             "payment_method": payment_method, "station_name": station_name,
             "station_address": station_address,
             "full_tank": full_tank, "skipped_refuel": skipped_refuel, "note": note,
-            "fuel_category": fuel_category,
+            "fuel_category": fuel_category, "station_place_id": station_place_id,
+            "station_lat": station_lat, "station_lng": station_lng,
         })
         self._check_odometer(data["vehicle_id"], data["refuel_datetime"], data["odometer"])
         self._check_uses_fuel(data["vehicle_id"])
@@ -247,6 +265,10 @@ class FuelRecordService:
 
         data["full_tank"] = bool(data.get("full_tank"))
         data["skipped_refuel"] = bool(data.get("skipped_refuel"))
+        data["station_place_id"], data["station_lat"], data["station_lng"] = clean_place(
+            data.get("station_place_id"), data.get("station_lat"), data.get("station_lng"))
+        if not data["station_name"] and not data["station_address"]:
+            data["station_place_id"] = data["station_lat"] = data["station_lng"] = None  # bez pumpy nic k párování
 
         if errors:
             raise ValidationError(" ".join(errors), errors)

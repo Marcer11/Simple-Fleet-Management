@@ -194,3 +194,87 @@ def test_daily_station_lookup(app, db, timeline_api):
     assert add_fuel(client, car, today, 2700, "10").status_code == 303
     timeline_api["response"] = FakeResponse(401, {"error": "x"})
     assert station_lookup.run(db)["skipped"] == 1
+
+
+def test_station_picker(app, db, monkeypatch, timeline_api):
+    from datetime import timedelta
+    from models import FuelRecord
+    from services import google_places, station_lookup
+    monkeypatch.setattr(config, "GOOGLE_PLACES_API_KEY", "gk-test")
+    monkeypatch.setattr(config, "GOOGLE_MAPS_BROWSER_KEY", "")
+    sent = []
+
+    class GoogleResponse:
+        status_code = 200
+
+        def json(self):
+            return {"places": [
+                {"id": "ChIJ_mol_sterboholska_1", "displayName": {"text": "MOL"},
+                 "formattedAddress": "Štěrboholská spojka 1, 102 00 Praha 10, Česko",
+                 "location": {"latitude": 50.0700, "longitude": 14.5300}},
+                {"id": "ChIJ_shell_novy_000001", "displayName": {"text": "Shell"},
+                 "formattedAddress": "Kutnohorská 5, 109 00 Praha 10, Česko",
+                 "location": {"latitude": 50.0600, "longitude": 14.5400}},
+            ]}
+
+    def fake_post(url, json=None, timeout=None, allow_redirects=True, headers=None):
+        sent.append({"url": url, "json": json, "headers": headers})
+        return GoogleResponse()
+
+    monkeypatch.setattr(google_places.requests, "post", fake_post)
+
+    client = register(app, "picker@example.com")
+    car = add_vehicle(client)
+    today = date.today()
+    form = client.get("/fuel-records/add").text
+    assert 'id="station-pick"' in form and 'name="station_place_id"' in form and "data-maps-key" not in form
+
+    # tankování vybrané ze seznamu - uloží se Place ID a poloha; vlastní název pumpy
+    r = add_fuel(client, car, today - timedelta(days=10), 1000, "40", station_name="MOL Štěrboholská",
+                 station_address="Štěrboholská spojka, Praha", station_place_id="ChIJ_mol_sterboholska_1",
+                 station_lat="50.0700", station_lng="14.5300")
+    assert r.status_code == 303
+    # neplatné Place ID / poloha se tiše zahodí
+    add_fuel(client, car, today - timedelta(days=5), 1500, "40", station_name="X", station_place_id="<script>",
+             station_lat="999", station_lng="1")
+    mine, bad = db.query(FuelRecord).order_by(FuelRecord.odometer).all()
+    assert mine.station_place_id == "ChIJ_mol_sterboholska_1" and float(mine.station_lat) == 50.07
+    assert bad.station_place_id is None and bad.station_lat is None
+
+    data = client.get("/fuel-records/nearby-stations?lat=50.0650&lng=14.5350&fuel=Benzín").json()
+    assert data["status"] == "ok" and len(data["stations"]) == 2
+    mol = next(s for s in data["stations"] if s["place_id"] == "ChIJ_mol_sterboholska_1")
+    shell = next(s for s in data["stations"] if s["place_id"] == "ChIJ_shell_novy_000001")
+    # vlastní pumpa: název a adresa tak, jak je uživatel píše; nová pumpa: z Googlu bez země
+    assert (mol["name"], mol["address"], mol["mine"]["count"]) == ("MOL Štěrboholská", "Štěrboholská spojka, Praha", 1)
+    assert shell["mine"] is None and shell["address"] == "Kutnohorská 5, 109 00 Praha 10"
+    call = sent[-1]
+    assert call["headers"]["X-Goog-Api-Key"] == "gk-test" and "gk-test" not in call["url"]
+    assert call["json"]["includedTypes"] == ["gas_station"]
+    # elektřina -> nabíjecí stanice
+    client.get("/fuel-records/nearby-stations?lat=50.06&lng=14.53&fuel=Elektřina")
+    assert sent[-1]["json"]["includedTypes"] == ["electric_vehicle_charging_station"]
+    assert client.get("/fuel-records/nearby-stations?lat=abc&lng=1").json()["status"] == "error"
+
+    # cizí uživatel nevidí moje pumpy
+    other = register(app, "picker2@example.com")
+    data = other.get("/fuel-records/nearby-stations?lat=50.0650&lng=14.5350").json()
+    assert all(s["mine"] is None for s in data["stations"])
+
+    # Google nedostupné -> aspoň vlastní pumpy (podle uložené polohy)
+    def broken_post(*a, **k):
+        raise requests.ConnectionError()
+    monkeypatch.setattr(google_places.requests, "post", broken_post)
+    data = client.get("/fuel-records/nearby-stations?lat=50.0650&lng=14.5350").json()
+    assert data["status"] == "ok" and [s["name"] for s in data["stations"]] == ["MOL Štěrboholská"]
+    assert data["warning"]
+
+    # Place ID a poloha z Timeline (denní doplnění)
+    assert post(client, "/profile", {"action": "timeline", "timeline_api_key": KEY}).status_code == 303
+    add_fuel(client, car, today, 2000, "40")
+    timeline_api["response"] = FakeResponse(200, {**FOUND, "google_place_id": "ChIJ_from_timeline_01",
+                                                  "lat": 50.07, "lng": 14.53})
+    station_lookup.run(db)
+    db.expire_all()
+    rec = db.query(FuelRecord).filter_by(odometer=2000).one()
+    assert rec.station_place_id == "ChIJ_from_timeline_01" and float(rec.station_lng) == 14.53

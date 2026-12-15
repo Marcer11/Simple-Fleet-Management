@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from models.fuel_record import PAYMENT_METHODS, guess_fuel_category
 from models.vehicle import ROLE_EDITOR
-from services import fuel_import, timeline
+from services import config, fuel_import, google_places, station_picker, timeline
 from services.errors import ValidationError, NotFoundError
 from services.fuel_record_service import FuelRecordService
 from services.fuel_type_service import FuelTypeService
@@ -158,6 +158,7 @@ async def import_confirm(request: Request, user=Depends(get_current_user), db=De
                 fuel_category=category, volume_liters=row["volume"], **prices,
                 payment_method=row.get("payment"), station_name=row.get("station"),
                 station_address=row.get("address"), full_tank=bool(row.get("full_tank")),
+                station_place_id=row.get("place_id"), station_lat=row.get("lat"), station_lng=row.get("lng"),
                 created_by_id=user.id, lookup_station=False)  # pumpy se dohledaly už v náhledu importu
             imported += 1
         except ValidationError as e:
@@ -197,6 +198,29 @@ async def timeline_stop(request: Request, user=Depends(get_current_user)):
     return reply("found", **stop)
 
 
+@router.get("/nearby-stations")
+def nearby_stations(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Pumpy v okolí polohy z prohlížeče: vlastní (kde už se tankovalo) + Google Places. Poloha se neukládá."""
+    def reply(status, **data):
+        return JSONResponse({"status": status, **data}, headers={"Cache-Control": "no-store"})
+
+    try:
+        lat = float(request.query_params.get("lat", ""))
+        lng = float(request.query_params.get("lng", ""))
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except ValueError:
+        return reply("error", message="Polohu se nepodařilo zjistit.")
+    ids = VehicleService(db).get_accessible_ids(user)
+    kind = station_picker.kind_for_fuel(request.query_params.get("fuel", ""), FuelTypeService(db).list_for_user(user))
+    items, error = station_picker.nearby(db, ids, lat, lng, kind)  # sync endpoint - běží ve vlákně
+    if not items:
+        return reply("error" if error else "empty",
+                     message=error or "V okolí 3 km nebyla nalezena žádná " +
+                     ("nabíjecí stanice." if kind == "ev" else "čerpací stanice."))
+    return reply("ok", stations=station_picker.to_json(items), warning=error, kind=kind)
+
+
 def _form_context(db, user, record=None):
     vehicles = [v for v in editable_vehicles(db, user) if v.uses_fuel or (record and record.vehicle_id == v.id)]
     ids = [v.id for v in vehicles]
@@ -228,6 +252,8 @@ def _form_context(db, user, record=None):
         "last_fuel_types": {v.id: default_fuel(v) for v in vehicles},
         "timeline_enabled": timeline.is_enabled(),
         "timeline_ready": timeline.is_enabled() and bool(user.timeline_api_key),
+        "picker_ready": google_places.is_enabled(),
+        "maps_key": config.GOOGLE_MAPS_BROWSER_KEY,
     }
 
 
@@ -246,6 +272,9 @@ def _read_form(form):
         "payment_method": form.str("payment_method", "Platba", max_len=20),
         "station_name": form.str("station_name", "Čerpací stanice", max_len=100),
         "station_address": form.str("station_address", "Adresa stanice", max_len=200),
+        "station_place_id": (form.values.get("station_place_id") or "").strip()[:255],
+        "station_lat": (form.values.get("station_lat") or "").strip()[:20],
+        "station_lng": (form.values.get("station_lng") or "").strip()[:20],
         "full_tank": form.bool("full_tank"),
         "skipped_refuel": form.bool("skipped_refuel"),
         "note": form.str("note", "Poznámka"),
@@ -265,6 +294,9 @@ def _read_form(form):
         "payment_method": data["payment_method"],
         "station_name": data["station_name"],
         "station_address": data["station_address"],
+        "station_place_id": data["station_place_id"],
+        "station_lat": data["station_lat"],
+        "station_lng": data["station_lng"],
         "full_tank": data["full_tank"],
         "skipped_refuel": data["skipped_refuel"],
         "note": data["note"],
@@ -341,6 +373,9 @@ async def edit_form(request: Request, record_id: int, user=Depends(get_current_u
         "payment_method": record.payment_method or "",
         "station_name": record.station_name or "",
         "station_address": record.station_address or "",
+        "station_place_id": record.station_place_id or "",
+        "station_lat": iso(record.station_lat),
+        "station_lng": iso(record.station_lng),
         "full_tank": "on" if record.full_tank else "",
         "skipped_refuel": "on" if record.skipped_refuel else "",
         "note": record.note or "",

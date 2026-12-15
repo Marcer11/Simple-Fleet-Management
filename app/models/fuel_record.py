@@ -64,6 +64,10 @@ class FuelRecord(Base):
     payment_method = Column(String(20), nullable=True)
     station_name = Column(String(100), nullable=True)
     station_address = Column(String(200), nullable=True)
+    # Google Place ID a poloha pumpy (z výběru pumpy v okolí nebo z Timeline) - párování pump bez ohledu na adresu
+    station_place_id = Column(String(255), nullable=True, index=True)
+    station_lat = Column(DECIMAL(9, 6), nullable=True)
+    station_lng = Column(DECIMAL(9, 6), nullable=True)
     full_tank = Column(Boolean, nullable=False, default=False)
     skipped_refuel = Column(Boolean, nullable=False, default=False)
     consumption = Column(DECIMAL(5, 2), nullable=True)

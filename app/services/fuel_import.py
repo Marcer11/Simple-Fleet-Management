@@ -172,6 +172,7 @@ def lookup_stations(rows, api_key):
             return f"Pumpy se z Timeline nepodařilo dohledat: {e}"
         if stop:
             row["station"], row["address"], row["from_timeline"] = stop["name"], stop["address"] or None, True
+            row["place_id"], row["lat"], row["lng"] = stop.get("place_id"), stop.get("lat"), stop.get("lng")
     return None
 
 

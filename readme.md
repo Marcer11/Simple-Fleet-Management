@@ -130,6 +130,14 @@ Smazání vozidla je schované dole ve formuláři úprav.
 - **dohledání pumpy z aplikace Timeline** – tlačítko „Načíst pumpu“ podle data a času tankování
   doplní název a adresu stanice ze záznamů polohy (viz [Napojení na Timeline](#napojení-na-timeline));
   když pumpa (název nebo adresa) při zápisu chybí, **doplní se automaticky** – viz níže
+- **výběr pumpy v okolí** – tlačítko „Vybrat pumpu“ podle polohy telefonu ukáže pumpy do 3 km (u elektřiny
+  nabíjecí stanice) seřazené podle vzdálenosti: stanice z Google Places a pumpy, kde už jste tankovali
+  (štítek „Tankováno 5× · naposledy … · cena“); přepnout jde na mapu (Google Maps). U vlastní pumpy se vyplní
+  název a adresa tak, jak je zapisujete (v Místech se nerozdělí), u nové podle Googlu (bez „Česko“).
+  K tankování se uloží **Google Place ID a poloha pumpy** – vlastní pumpy se s Googlem párují jen přes
+  Place ID, ne podle adresy; ručním přepsáním pumpy se Place ID zruší. Place ID a polohu ukládá i dohledání
+  z Timeline (pole `google_place_id`, `lat`, `lng` v odpovědi `/api/fuel-stop`). Poloha telefonu jde jen
+  přes server do Google Places, neukládá se ani neloguje
 - filtrování (vozidlo, období, palivo) a export do CSV
 - **import z CSV** (Tankování → Import CSV): sloupce `datum; čas; cena; měna; množství; tachometr; pumpa;
   palivo; platba; částečně` (oddělené středníkem, záhlaví nepovinné, UTF-8 i Windows-1250)
@@ -387,6 +395,14 @@ Aplikace Timeline (běží na stejném serveru) zná podle záznamů polohy, u k
   a uloží ho v **Nastavení → Účet**; klíč se zobrazuje jen zkráceně
 - dotaz jde přes server aplikace (`/fuel-records/timeline-stop`), klíč se do prohlížeče
   nedostane; klíč ani poloha se nelogují, timeout 5 s, výpadek Timeline neblokuje uložení
+
+### Výběr pumpy v okolí (Google Places)
+- v `.env` nastavte `GOOGLE_PLACES_API_KEY` – klíč s povoleným **Places API (New)**, zůstává jen na serveru
+  (doporučeno omezit na IP adresu serveru); bez klíče se tlačítko „Vybrat pumpu“ neukazuje
+- mapa: `GOOGLE_MAPS_BROWSER_KEY` – klíč pro **Maps JavaScript API**; je vidět v prohlížeči, proto ho
+  omezte na doménu (HTTP referrer, např. `https://fleet.martinc.cz/*`) a jen na Maps JavaScript API;
+  bez něj je jen seznam (podmínky Googlu nedovolují zobrazit výsledky Places na jiné než Google mapě)
+- jedno hledání = jeden dotaz Nearby Search (Pro) – při běžném tankování se vejde do měsíčního kreditu zdarma
 
 ### Automatické doplnění pumpy
 - nové tankování bez názvu nebo adresy pumpy, které zapíše uživatel s uloženým klíčem Timeline, se označí

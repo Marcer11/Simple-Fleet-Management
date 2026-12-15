@@ -37,7 +37,7 @@ def _text(value, max_len):
 
 def find_fuel_stop(api_key, at, tolerance=DEFAULT_TOLERANCE_MINUTES):
     """
-    Vrátí dict {name, address, arrive, leave, minutes_off} nebo None, pokud uživatel v danou
+    Vrátí dict {name, address, place_id, lat, lng, arrive, leave, minutes_off} nebo None, pokud uživatel v danou
     dobu u pumpy nebyl. `at` je datetime v místním čase (jako na účtence).
     """
     if not is_enabled():
@@ -75,7 +75,12 @@ def find_fuel_stop(api_key, at, tolerance=DEFAULT_TOLERANCE_MINUTES):
     if not address:
         address = ", ".join(p for p in (_text(data.get("city"), 100), _text(data.get("country"), 10)) if p)
     minutes_off = data.get("minutes_off")
+    lat, lng = data.get("lat"), data.get("lng")
+    valid_coords = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lng))
     return {
+        "place_id": _text(data.get("google_place_id"), 255) or None,
+        "lat": lat if valid_coords else None,
+        "lng": lng if valid_coords else None,
         "name": name,
         "address": address,
         "arrive": _text(data.get("arrive"), 25),

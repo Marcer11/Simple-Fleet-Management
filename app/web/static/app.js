@@ -241,6 +241,194 @@
     }
 
     // Tankování: dohledání pumpy v Timeline podle data a času
+    // Tankování: Google Place ID a poloha pumpy ve skrytých polích; ruční přepsání pumpy je zruší
+    const placeId = document.getElementById("f-station_place_id");
+    if (placeId) {
+        const placeLat = document.getElementById("f-station_lat");
+        const placeLng = document.getElementById("f-station_lng");
+        window.sfmSetStationPlace = function (id, lat, lng) {
+            placeId.value = id || "";
+            placeLat.value = lat == null ? "" : lat;
+            placeLng.value = lng == null ? "" : lng;
+        };
+        ["f-station_name", "f-station_address"].forEach(function (fieldId) {
+            const field = document.getElementById(fieldId);
+            if (field) field.addEventListener("input", function () { window.sfmSetStationPlace(null, null, null); });
+        });
+    }
+
+    // Tankování: výběr pumpy v okolí (poloha telefonu -> vlastní pumpy + Google Places), seznam nebo mapa
+    const pickButton = document.getElementById("station-pick");
+    const picker = document.getElementById("station-picker");
+    if (pickButton && picker && typeof picker.showModal === "function") {
+        const status = document.getElementById("picker-status");
+        const list = document.getElementById("picker-list");
+        const mapBox = document.getElementById("picker-map");
+        const viewButtons = picker.querySelectorAll("[data-picker-view]");
+        const formStatus = document.getElementById("timeline-status");
+        let stations = [], here = null, map = null, mapMarkers = [], infoWindow = null;
+
+        const say = function (text, isError) {
+            status.textContent = text || "";
+            status.classList.toggle("error-text", !!isError);
+        };
+        const distanceText = function (m) {
+            return m < 1000 ? m + " m" : (m / 1000).toLocaleString("cs-CZ", { maximumFractionDigits: 1 }) + " km";
+        };
+        const dateText = function (iso) {
+            const p = iso.split("-");
+            return Number(p[2]) + ". " + Number(p[1]) + ". " + p[0];
+        };
+        const mineText = function (mine) {
+            let text = "Tankováno " + mine.count + "× · naposledy " + dateText(mine.last_date);
+            if (mine.last_price != null) {
+                text += " · " + mine.last_price.toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                    + " Kč/" + mine.unit;
+            }
+            return text;
+        };
+        const el = function (tag, cls, text) {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (text != null) node.textContent = text;
+            return node;
+        };
+
+        function choose(item) {
+            document.getElementById("f-station_name").value = item.name;
+            const address = document.getElementById("f-station_address");
+            if (address) address.value = item.address || "";
+            if (window.sfmSetStationPlace) window.sfmSetStationPlace(item.place_id, item.lat, item.lng);
+            if (window.sfmRefreshFuels) window.sfmRefreshFuels();
+            if (formStatus) {
+                formStatus.textContent = "Vybráno: " + item.name + (item.mine ? " (už jste tu tankovali)" : "") + ".";
+                formStatus.classList.remove("error-text");
+            }
+            picker.close();
+        }
+
+        function renderList() {
+            list.replaceChildren();
+            stations.forEach(function (item) {
+                const li = el("li");
+                const button = el("button", "picker-item");
+                button.type = "button";
+                const head = el("span", "picker-item-head");
+                head.append(el("strong", null, item.name), el("span", "picker-distance", distanceText(item.distance)));
+                button.append(head);
+                if (item.address) button.append(el("span", "small muted", item.address));
+                if (item.mine) button.append(el("span", "badge badge-ok picker-mine", mineText(item.mine)));
+                button.addEventListener("click", function () { choose(item); });
+                li.append(button);
+                list.append(li);
+            });
+        }
+
+        function loadMaps(key) {
+            if (window.google && window.google.maps) return Promise.resolve();
+            if (window.sfmMapsLoading) return window.sfmMapsLoading;
+            window.sfmMapsLoading = new Promise(function (resolve, reject) {
+                window.sfmMapsReady = resolve;
+                const script = document.createElement("script");
+                script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key)
+                    + "&language=cs&region=CZ&loading=async&callback=sfmMapsReady";
+                script.async = true;
+                script.onerror = function () { window.sfmMapsLoading = null; reject(); };
+                document.head.append(script);
+            });
+            return window.sfmMapsLoading;
+        }
+
+        function renderMap() {
+            const g = window.google.maps;
+            if (!map) {
+                map = new g.Map(mapBox, { center: here, zoom: 14, clickableIcons: false, streetViewControl: false,
+                                          mapTypeControl: false, fullscreenControl: false });
+                infoWindow = new g.InfoWindow();
+            }
+            mapMarkers.forEach(function (mk) { mk.setMap(null); });
+            mapMarkers = [];
+            const bounds = new g.LatLngBounds();
+            bounds.extend(here);
+            mapMarkers.push(new g.Marker({ map: map, position: here, title: "Vaše poloha", zIndex: 1,
+                icon: { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: "#4c8dff", fillOpacity: 1,
+                        strokeColor: "#ffffff", strokeWeight: 2 } }));
+            stations.forEach(function (item) {
+                const position = { lat: item.lat, lng: item.lng };
+                bounds.extend(position);
+                const marker = new g.Marker({ map: map, position: position, title: item.name, zIndex: item.mine ? 3 : 2,
+                    icon: { path: g.SymbolPath.BACKWARD_CLOSED_ARROW, scale: 6, fillColor: item.mine ? "#2fb36b" : "#e0663a",
+                            fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 1.5 } });
+                marker.addListener("click", function () {
+                    const box = el("div", "picker-info");
+                    box.append(el("strong", null, item.name));
+                    if (item.address) box.append(el("div", null, item.address));
+                    box.append(el("div", null, distanceText(item.distance) + (item.mine ? " · " + mineText(item.mine) : "")));
+                    const pick = el("button", "btn btn-primary btn-sm", "Vybrat");
+                    pick.type = "button";
+                    pick.addEventListener("click", function () { choose(item); });
+                    box.append(pick);
+                    infoWindow.setContent(box);
+                    infoWindow.open({ map: map, anchor: marker });
+                });
+                mapMarkers.push(marker);
+            });
+            if (stations.length) map.fitBounds(bounds, 40);
+        }
+
+        function showView(view) {
+            viewButtons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pickerView === view)); });
+            list.hidden = view === "map";
+            if (!mapBox) return;
+            mapBox.hidden = view !== "map";
+            if (view === "map" && here && stations.length) {
+                loadMaps(picker.dataset.mapsKey).then(renderMap).catch(function () {
+                    say("Mapu se nepodařilo načíst – zkuste seznam.", true);
+                });
+            }
+        }
+        viewButtons.forEach(function (b) {
+            b.addEventListener("click", function () { showView(b.dataset.pickerView); });
+        });
+        picker.querySelector("[data-picker-close]").addEventListener("click", function () { picker.close(); });
+        picker.addEventListener("click", function (e) { if (e.target === picker) picker.close(); });
+
+        function load(position) {
+            here = { lat: position.coords.latitude, lng: position.coords.longitude };
+            say("Hledám pumpy v okolí…");
+            const fuel = document.getElementById("f-fuel_type");
+            const query = new URLSearchParams({ lat: here.lat.toFixed(6), lng: here.lng.toFixed(6),
+                                                fuel: fuel ? fuel.value : "" });
+            fetch("/fuel-records/nearby-stations?" + query, { headers: { Accept: "application/json" },
+                                                              credentials: "same-origin" })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.status !== "ok") { say(data.message || "Nic nenalezeno.", data.status === "error"); return; }
+                    stations = data.stations;
+                    const own = stations.filter(function (s) { return s.mine; }).length;
+                    say((data.warning ? data.warning + " " : "") + stations.length + " "
+                        + (data.kind === "ev" ? "nabíjecích stanic" : "pump") + " do 3 km"
+                        + (own ? ", z toho " + own + " vašich" : "") + ".", !!data.warning);
+                    renderList();
+                    const pressed = picker.querySelector('[data-picker-view][aria-pressed="true"]');
+                    showView(pressed ? pressed.dataset.pickerView : "list");
+                })
+                .catch(function () { say("Pumpy teď nejde načíst.", true); });
+        }
+
+        pickButton.addEventListener("click", function () {
+            stations = [];
+            list.replaceChildren();
+            picker.showModal();
+            if (!navigator.geolocation) { say("Prohlížeč neumí zjistit polohu.", true); return; }
+            say("Zjišťuji polohu…");
+            navigator.geolocation.getCurrentPosition(load, function (err) {
+                say(err && err.code === 1 ? "Povolte prohlížeči přístup k poloze (v nastavení stránky)."
+                                          : "Polohu se nepodařilo zjistit.", true);
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+        });
+    }
+
     const lookup = document.getElementById("timeline-lookup");
     if (lookup) {
         const status = document.getElementById("timeline-status");
@@ -270,6 +458,7 @@
                         station.value = data.name;
                         if (window.sfmRefreshFuels) window.sfmRefreshFuels();
                         if (address) address.value = data.address || "";
+                        if (window.sfmSetStationPlace) window.sfmSetStationPlace(data.place_id, data.lat, data.lng);
                         let text = "Načteno z Timeline";
                         if (data.arrive && data.leave) text += ` (u pumpy ${data.arrive.slice(11, 16)}–${data.leave.slice(11, 16)})`;
                         if (data.minutes_off) text += ` – čas se liší o ${data.minutes_off} min`;

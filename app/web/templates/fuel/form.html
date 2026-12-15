@@ -45,18 +45,23 @@
     <fieldset>
         <legend>Doplňující údaje</legend>
         <div class="form-grid">
-            <div class="field{% if timeline_ready %} field-span-2{% endif %}">
+            <div class="field{% if timeline_ready or picker_ready %} field-span-2{% endif %}">
                 <label for="f-station_name">Čerpací stanice</label>
                 <div class="input-with-button">
                     <input id="f-station_name" name="station_name" type="text" maxlength="100" list="stations" value="{{ m.val('station_name') }}">
+                    {% if picker_ready %}
+                    <button type="button" class="btn" id="station-pick" title="Vybrat pumpu v okolí podle polohy telefonu">Vybrat pumpu</button>
+                    {% endif %}
                     {% if timeline_ready %}
                     <button type="button" class="btn" id="timeline-lookup" title="Dohledat pumpu podle data a času v aplikaci Timeline">Načíst pumpu</button>
                     {% endif %}
                 </div>
                 {{ m.datalist("stations", stations) }}
-                {% if timeline_ready %}
+                <input type="hidden" id="f-station_place_id" name="station_place_id" value="{{ m.val('station_place_id') }}">
+                <input type="hidden" id="f-station_lat" name="station_lat" value="{{ m.val('station_lat') }}">
+                <input type="hidden" id="f-station_lng" name="station_lng" value="{{ m.val('station_lng') }}">
+                {% if timeline_ready or picker_ready %}
                 <small class="help" id="timeline-status" aria-live="polite"></small>
-                {% elif timeline_enabled %}
                 {% endif %}
             </div>
             {{ m.field("station_address", "Adresa stanice", maxlength=200) }}
@@ -77,5 +82,22 @@
     </div>
 </form>
 
+{% endif %}
+{% if picker_ready %}
+<dialog class="picker" id="station-picker" aria-labelledby="picker-title"{% if maps_key %} data-maps-key="{{ maps_key }}"{% endif %}>
+    <div class="picker-head">
+        <h2 id="picker-title">Pumpy v okolí</h2>
+        {% if maps_key %}
+        <div class="seg" role="group" aria-label="Zobrazení">
+            <button type="button" class="btn btn-sm" data-picker-view="list" aria-pressed="true">Seznam</button>
+            <button type="button" class="btn btn-sm" data-picker-view="map" aria-pressed="false">Mapa</button>
+        </div>
+        {% endif %}
+        <button type="button" class="btn btn-sm" data-picker-close aria-label="Zavřít">✕</button>
+    </div>
+    <p class="small muted picker-status" id="picker-status" aria-live="polite"></p>
+    <ul class="picker-list" id="picker-list"></ul>
+    {% if maps_key %}<div class="picker-map" id="picker-map" hidden></div>{% endif %}
+</dialog>
 {% endif %}
 {% endblock %}

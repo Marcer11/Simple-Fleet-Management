@@ -79,6 +79,12 @@ def run(session, now=None):
             record.station_name = stop["name"]
         if not (record.station_address or "").strip() and stop.get("address"):
             record.station_address = stop["address"]
+        if not record.station_place_id:
+            from services.fuel_record_service import clean_place
+            place_id, lat, lng = clean_place(stop.get("place_id"), stop.get("lat"), stop.get("lng"))
+            record.station_place_id = place_id
+            if lat is not None and record.station_lat is None:
+                record.station_lat, record.station_lng = lat, lng
         record.station_lookup_since = None  # co Timeline zná, je doplněné
         stats["filled"] += 1
     session.commit()

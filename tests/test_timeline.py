@@ -229,7 +229,11 @@ def test_station_picker(app, db, monkeypatch, timeline_api):
     car = add_vehicle(client)
     today = date.today()
     # bez klíče Google tlačítko není; klíč se ukládá v Nastavení (ne v .env)
-    assert 'id="station-pick"' not in client.get("/fuel-records/add").text
+    form_page = client.get("/fuel-records/add")
+    assert 'id="station-pick"' not in form_page.text
+    # mapa Google ověřuje klíč podle adresy -> formulář posílá původ, jinde zůstává same-origin
+    assert form_page.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert client.get("/profile").headers["referrer-policy"] == "same-origin"
     assert post(client, "/profile", {"action": "google_places", "google_places_api_key": "spatny"}).status_code == 400
     assert post(client, "/profile", {"action": "google_places", "google_places_api_key": GKEY}).status_code == 303
     profile = client.get("/profile").text

@@ -329,6 +329,13 @@
             if (window.sfmMapsLoading) return window.sfmMapsLoading;
             window.sfmMapsLoading = new Promise(function (resolve, reject) {
                 window.sfmMapsReady = resolve;
+                // Google zavolá při odmítnutí klíče (omezení na adresu / API, neplatný klíč)
+                window.gm_authFailure = function () {
+                    showView("list");
+                    viewButtons.forEach(function (b) { if (b.dataset.pickerView === "map") b.disabled = true; });
+                    say("Google odmítl mapový klíč. V Google Cloud zkontrolujte, že má povolené Maps JavaScript API "
+                        + "a omezení na adresu " + location.origin + "/*.", true);
+                };
                 const script = document.createElement("script");
                 script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key)
                     + "&language=cs&region=CZ&loading=async&callback=sfmMapsReady";

@@ -43,6 +43,14 @@ def _filters(request, db, user):
     return vehicles, records, filters
 
 
+
+def _render_form(request, **context):
+    """Formulář tankování; mapa Google ověřuje klíč podle adresy stránky - cizím webům se zde posílá jen původ
+    (https://fleet…/, bez cesty). Jinde zůstává přísnější same-origin."""
+    response = render(request, "fuel/form.html", **context)
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
 @router.get("")
 async def list_fuel_records(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     vehicles, records, filters = _filters(request, db, user)
@@ -317,7 +325,7 @@ async def add_form(request: Request, vehicle_id: int = None, user=Depends(get_cu
         "full_tank": "on",
         "fuel_type": context["last_fuel_types"].get(vehicle_id, "") if vehicle_id else "",
     }
-    return render(request, "fuel/form.html", values=values, **context)
+    return _render_form(request, values=values, **context)
 
 
 @router.post("/add")
@@ -335,7 +343,7 @@ async def add_post(request: Request, user=Depends(get_current_user), db=Depends(
         record = FuelRecordService(db).create_fuel_record(**data, created_by_id=user.id)
     except (ValidationError, NotFoundError) as e:
         db.rollback()
-        return render(request, "fuel/form.html", status_code=400, values=form.values, error=str(e),
+        return _render_form(request, status_code=400, values=form.values, error=str(e),
                       **_form_context(db, user))
     message = "Tankování bylo uloženo."
     if record.consumption is not None:
@@ -380,7 +388,7 @@ async def edit_form(request: Request, record_id: int, user=Depends(get_current_u
         "skipped_refuel": "on" if record.skipped_refuel else "",
         "note": record.note or "",
     }
-    return render(request, "fuel/form.html", values=values, **_form_context(db, user, record))
+    return _render_form(request, values=values, **_form_context(db, user, record))
 
 
 @router.post("/{record_id}/edit")
@@ -403,7 +411,7 @@ async def edit_post(request: Request, record_id: int, user=Depends(get_current_u
         service.update_fuel_record(record, data)
     except (ValidationError, NotFoundError) as e:
         db.rollback()
-        return render(request, "fuel/form.html", status_code=400, values=form.values, error=str(e),
+        return _render_form(request, status_code=400, values=form.values, error=str(e),
                       **_form_context(db, user, record))
     flash(request, "Tankování bylo upraveno.")
     save_form_files(request, db, user, record, prepared)

@@ -131,9 +131,14 @@
 
         <section class="card-section">
         <h3>Google Maps – mapa ve výběru pumpy</h3>
-        <p class="small muted">Volitelné: přepnutí výběru pumpy na mapu. Klíč pro <strong>Maps JavaScript API</strong>
-            se posílá do prohlížeče, proto ho v Google Cloud omezte na adresu této aplikace (HTTP referrer) a jen na
-            Maps JavaScript API. Bez něj je výběr jen jako seznam.</p>
+        <p class="small muted">Volitelné: přepnutí výběru pumpy na mapu. Mapu načítá váš prohlížeč, proto to musí být
+            <strong>jiný klíč než pro Places</strong>: v Google Cloud ho omezte na weby (Websites)
+            <code>{{ site_url }}/*</code> a jen na <strong>Maps JavaScript API</strong>. Omezení na IP adresu
+            serveru u mapy nefunguje. Bez klíče je výběr jen jako seznam.</p>
+        {% if current_user.google_maps_key and current_user.google_maps_key == current_user.google_places_api_key %}
+        <div class="alert alert-danger">Pro mapu je uložený stejný klíč jako pro Places – mapa s ním nepůjde a klíč
+            Places se tak dostává do prohlížeče. Založte pro mapu samostatný klíč.</div>
+        {% endif %}
         {{ key_form("google_maps", "google_maps_key", "klíč Google Maps",
                     current_user.google_maps_key, current_user.google_maps_key_masked) }}
         </section>

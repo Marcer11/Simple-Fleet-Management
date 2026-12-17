@@ -121,6 +121,8 @@ def _profile(request, user, status_code=200, db=None, **extra):
     extra.setdefault("values", {"name": user.name})
     if db is not None and timeline.is_enabled() and user.timeline_api_key:
         extra.setdefault("backfill_remaining", station_lookup.backfill_query(db, user).count())
+    from web.routers.tools import public_base_url
+    extra.setdefault("site_url", public_base_url(request))
     response = render(request, "auth/profile.html", status_code=status_code, timeline_enabled=timeline.is_enabled(),
                       calendar_url=_calendar_url(request, user), **extra)
     response.headers["Cache-Control"] = "no-store"

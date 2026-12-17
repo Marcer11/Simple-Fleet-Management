@@ -85,6 +85,10 @@ class UserService:
         key = (key or "").strip()
         if key and not is_valid_key(key):
             raise ValidationError("Klíč Google má neplatný tvar (začíná „AIza“ a má 39 znaků).")
+        other = user.google_maps_key if field == "google_places_api_key" else user.google_places_api_key
+        if key and key == other:
+            raise ValidationError("Pro mapu a pro hledání pump použijte dva různé klíče: klíč pro mapu načítá "
+                                  "prohlížeč (omezení na web), klíč Places volá server (omezení na IP adresu).")
         setattr(user, field, key or None)
         self.session.commit()
         return user

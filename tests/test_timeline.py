@@ -240,6 +240,9 @@ def test_station_picker(app, db, monkeypatch, timeline_api):
     assert GKEY not in profile and GKEY[:5] + "…" + GKEY[-4:] in profile
     form = client.get("/fuel-records/add").text
     assert 'id="station-pick"' in form and 'name="station_place_id"' in form and "data-maps-key" not in form
+    # stejný klíč pro mapu i Places se odmítne (mapový klíč jde do prohlížeče)
+    r = post(client, "/profile", {"action": "google_maps", "google_maps_key": GKEY})
+    assert r.status_code == 400 and "dva různé klíče" in r.text
     assert post(client, "/profile", {"action": "google_maps", "google_maps_key": MKEY}).status_code == 303
     assert f'data-maps-key="{MKEY}"' in client.get("/fuel-records/add").text
 
